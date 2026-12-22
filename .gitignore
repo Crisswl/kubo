@@ -1,0 +1,72 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Node / dependencias (el proyecto no tiene dependencias npm; se ignora por higiene)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+.npm/
+
+# Artefactos de compilación y empaquetado
+build/
+dist/
+out/
+release/
+DerivedData/
+*.xcarchive
+*.xcresult
+*.ipa
+*.dmg
+*.pkg
+*.zip
+*.exe
+*.msi
+*.AppImage
+*.app
+app.js
+kubo.html
+SHA256SUMS.txt
+
+# Registros y temporales
+*.log
+logs/
+*.tmp
+*.swp
+*~
+
+# Entorno y secretos (nunca subir llaves privadas ni certificados)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.cer
+*.crt
+*.der
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+AuthKey_*.p8
+id_rsa*
+id_ed25519*
+secrets/
+*.code-workspace
+
+# Editores / sistema
+.idea/
+.vscode/

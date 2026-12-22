@@ -1,0 +1,881 @@
+// Pruebas funcionales de Kubo (se ejecutan dentro del WKWebView con el arnés KUBO_TEST_JS).
+const out = [];
+const ok = (name, cond, extra = '') => out.push({ name, pass: !!cond, extra: cond ? '' : String(extra) });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const closeEnough = (a, b, eps = 0.011) => Math.abs(a - b) < eps;
+const submitForm = async (wait = 140) => {
+  const form = document.querySelector('#modalForm');
+  if (!form) return false;
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(wait);
+  return true;
+};
+const setVal = (sel, value) => {
+  const el = document.querySelector(sel);
+  if (!el) return false;
+  el.value = value;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+};
+
+try {
+  // ---------- aceptación legal en el primer arranque ----------
+  ok('aviso legal aparece y bloquea el primer arranque', legalGateShowing() && !legalAccepted() && document.body.classList.contains('legal-locked') && document.querySelector('#appShell').hasAttribute('inert'), JSON.stringify(state.settings.legal));
+  ok('aceptación pendiente se guarda como no aceptada', sanitizeState({ settings: { legal: { accepted: true, version: '0.0', acceptedAt: '2026-01-01' } } }).settings.legal.accepted === false);
+  ok('aceptación vigente se conserva al sanitizar', sanitizeState({ settings: { legal: { accepted: true, version: LEGAL_VERSION, acceptedAt: '2026-12-20T00:00:00.000Z' } } }).settings.legal.accepted === true);
+  ok('el aviso legal ofrece 3 documentos', document.querySelectorAll('#legalGateTabs .legal-tab').length === 3 && document.querySelector('#legalGateContent').textContent.includes('1. Aceptación'), document.querySelectorAll('#legalGateTabs .legal-tab').length + ' :: ' + document.querySelector('#legalGateContent').textContent.slice(0, 60));
+  document.querySelector('#legalGate [data-action="legal-tab"][data-doc="privacy"]').click();
+  await sleep(20);
+  ok('pestaña de aviso de privacidad muestra su contenido', document.querySelector('#legalGateContent').textContent.includes('Responsable y alcance') && document.querySelector('#legal-tab-privacy').getAttribute('aria-selected') === 'true');
+  document.querySelector('#legalGate [data-action="legal-tab"][data-doc="eula"]').click();
+  await sleep(20);
+  ok('pestaña de EULA muestra la licencia MIT', document.querySelector('#legalGateContent').textContent.includes('Licencia otorgada') && /licencia personal/i.test(document.querySelector('#legalGateContent').textContent) && /licencia MIT/i.test(document.querySelector('#legalGateContent').textContent));
+  document.querySelector('#legalGate [data-action="legal-tab"][data-doc="terms"]').click();
+  await sleep(20);
+  document.querySelector('#legalAcceptBtn').click();
+  await sleep(40);
+  const savedLegal = sanitizeState(JSON.parse(window.kubo.snapshot())).settings.legal;
+  ok('aceptar cierra el aviso y desbloquea la interfaz', !legalGateShowing() && legalAccepted() && !document.body.classList.contains('legal-locked') && !document.querySelector('#appShell').hasAttribute('inert') && !document.querySelector('#lockScreen').hasAttribute('inert'));
+  ok('aceptación guarda versión y fecha', state.settings.legal.version === LEGAL_VERSION && !!state.settings.legal.acceptedAt && legalAcceptedAtText().length > 0 && savedLegal.accepted === true, JSON.stringify(state.settings.legal));
+  ok('el aviso legal no reaparece tras aceptar', (() => { showLegalGateIfNeeded(); return !legalGateShowing(); })());
+
+  // ---------- semilla e invariantes ----------
+  ok('4 cuentas de ejemplo', state.accounts.length === 4, state.accounts.length);
+  ok('8 presupuestos de ejemplo', state.budgets.length === 8, state.budgets.length);
+  ok('5 pagos programados de ejemplo', state.recurrings.length === 5, state.recurrings.length);
+  const keys = [...new Set(state.transactions.map(t => monthKeyOf(t.date)))].sort();
+  ok('5 meses de movimientos', keys.length === 5, keys.join(','));
+  const today = ymd(todayDate());
+  ok('sin movimientos con fecha futura', state.transactions.every(t => t.date <= today), state.transactions.filter(t => t.date > today).map(t => t.date).join(','));
+
+  const init = state.accounts.reduce((s, a) => s + Number(a.initial || 0), 0);
+  const inc = state.transactions.filter(t => t.type === 'ingreso').reduce((s, t) => s + t.amount, 0);
+  const exp = state.transactions.filter(t => t.type === 'gasto').reduce((s, t) => s + t.amount, 0);
+  ok('patrimonio = inicial + ingresos - gastos', closeEnough(totalNetWorth(), init + inc - exp), `${totalNetWorth()} vs ${init + inc - exp}`);
+
+  for (const a of state.accounts) {
+    let b = a.initial;
+    for (const t of state.transactions) {
+      if (t.type === 'ingreso' && t.accountId === a.id) b += t.amount;
+      else if (t.type === 'gasto' && t.accountId === a.id) b -= t.amount;
+      else if (t.type === 'transferencia') {
+        if (t.accountId === a.id) b -= t.amount;
+        if (t.toAccountId === a.id) b += t.amount;
+      }
+    }
+    ok('saldo correcto de ' + a.name, closeEnough(b, accountBalance(a.id)), `${b} vs ${accountBalance(a.id)}`);
+  }
+  const cur = monthTotals(startOfMonth(todayDate()));
+  const spentCur = spentByCategory(startOfMonth(todayDate()));
+  ok('gastos por categoría suman el total del mes', closeEnough(Object.values(spentCur).reduce((s, v) => s + v, 0), cur.expense), `${Object.values(spentCur).reduce((s, v) => s + v, 0)} vs ${cur.expense}`);
+  const sums = budgetSummary(startOfMonth(todayDate()));
+  ok('resumen de presupuesto coherente', closeEnough(sums.total, 28500) && closeEnough(sums.available, sums.total - sums.used), JSON.stringify(sums));
+
+  // ---------- ocurrencias y fechas límite ----------
+  const rM = { frequency: 'mensual', day: 31, month: 1 };
+  ok('día 31 en feb 2027 -> 28', ymd(recurringOccurrence(rM, 2027, 1)) === '2027-02-28', ymd(recurringOccurrence(rM, 2027, 1)));
+  ok('día 31 en feb 2028 -> 29', ymd(recurringOccurrence(rM, 2028, 1)) === '2028-02-29', ymd(recurringOccurrence(rM, 2028, 1)));
+  ok('día 31 en abril -> 30', ymd(recurringOccurrence(rM, 2027, 3)) === '2027-04-30', ymd(recurringOccurrence(rM, 2027, 3)));
+  const rA = { frequency: 'anual', day: 31, month: 2 };
+  ok('anual solo aparece en su mes', !!recurringOccurrence(rA, 2027, 1) && recurringOccurrence(rA, 2027, 2) === null);
+  ok('anual con día 31 en feb -> 28', ymd(recurringOccurrence(rA, 2027, 1)) === '2027-02-28');
+
+  ui.month = startOfMonth(todayDate());
+  const occ = occurrencesForMonth(ui.month);
+  ok('ocurrencias del mes actual', occ.length >= 4, occ.length);
+  const netflixOcc = occ.find(o => o.r.id === 'rec-netflix');
+  ok('Netflix existe en el mes', !!netflixOcc);
+  const yNow = ui.month.getFullYear(), mNow = ui.month.getMonth();
+  // pago detectado por nombre y monto (sin recurringId)
+  const savedCount = state.transactions.length;
+  state.transactions.push({ id: 'test-match', type: 'gasto', amount: 249, accountId: 'acc-cash', toAccountId: '', category: 'Ocio', date: occurrenceDateStr(netflixOcc.r, yNow, mNow), note: '  NETFLIX ', recurringId: '' });
+  ok('pagado por nombre y monto', recurringPaidInMonth(netflixOcc.r, yNow, mNow));
+  state.transactions.pop();
+  ok('el pago manual no altera el estado', state.transactions.length === savedCount);
+
+  // marcar pagado (seguro anual)
+  const ins = state.recurrings.find(r => r.id === 'rec-insurance');
+  const insDate = occurrenceDateStr(ins, yNow, mNow);
+  const insBefore = state.transactions.length;
+  const bankBefore = accountBalance('acc-bank');
+  await markRecurringPaid('rec-insurance', insDate);
+  ok('seguro anual queda pagado', recurringPaidInMonth(ins, yNow, mNow));
+  ok('se registra un gasto en la fecha de vencimiento', state.transactions.some(t => t.recurringId === 'rec-insurance' && t.date === insDate && closeEnough(t.amount, 6500)));
+  ok('el gasto baja el saldo del banco', closeEnough(accountBalance('acc-bank'), bankBefore - 6500), `${accountBalance('acc-bank')} vs ${bankBefore - 6500}`);
+  ok('marcar pagado una vez crea un solo gasto', state.transactions.length === insBefore + 1);
+  await markRecurringPaid('rec-insurance', insDate);
+  ok('marcar pagado de nuevo no duplica', state.transactions.length === insBefore + 1);
+
+  // ---------- cuentas: alta, escape y borrado ----------
+  openAccountDialog();
+  ok('diálogo de cuenta abierto', !document.querySelector('#modalRoot').hidden && !!document.querySelector('#accName'));
+  setVal('#accName', '<b>Cuenta XSS</b>');
+  setVal('#accType', 'inversion');
+  setVal('#accInitial', '-1500.5');
+  await submitForm();
+  const newAcc = state.accounts.find(a => a.name === '<b>Cuenta XSS</b>');
+  ok('cuenta agregada con saldo negativo', !!newAcc && newAcc.type === 'inversion' && closeEnough(newAcc.initial, -1500.5), JSON.stringify(newAcc));
+  ok('modal de cuenta se cerró', document.querySelector('#modalRoot').hidden);
+  setView('accounts');
+  ok('nombre con HTML se muestra como texto', !document.querySelector('#viewContent b') && document.querySelector('#viewContent').textContent.includes('<b>Cuenta XSS</b>'));
+
+  if (newAcc) {
+    const pDel = deleteAccount(newAcc.id);
+    await sleep(40);
+    await submitForm();
+    await pDel;
+    ok('cuenta vacía eliminada', !state.accounts.some(a => a.id === newAcc.id));
+  }
+  await deleteAccount('acc-bank');
+  ok('cuenta con movimientos no se elimina', !!accountById('acc-bank'));
+
+  // ---------- personalización de cuentas: color, edición y crédito ----------
+  const seedCredit = accountById('acc-credit');
+  ok('tarjeta de crédito de ejemplo tiene límite', !!seedCredit && seedCredit.limit === 50000 && closeEnough(creditLimitOf(seedCredit), 50000) && closeEnough(creditAvailable(seedCredit), accountBalance('acc-credit') + 50000), seedCredit ? JSON.stringify(seedCredit) + ' disp=' + creditAvailable(seedCredit) : 'sin tarjeta');
+  setView('accounts');
+  ok('cuentas de ejemplo usan colores distintos', state.accounts.length >= 2 && !!state.accounts[0].color && state.accounts[0].color !== state.accounts[1].color, state.accounts.map(a => a.color).join(','));
+  const seededOld = sanitizeState({ accounts: [{ id: 'a', name: 'Vieja', type: 'credito', initial: -100, limit: -5, color: '<script>' }] }).accounts[0];
+  ok('migración: crédito sin límite recibe límite por defecto y color inválido se limpia', seededOld.limit === DEFAULT_CREDIT_LIMIT && seededOld.color === '', JSON.stringify(seededOld));
+
+  openAccountDialog();
+  ok('diálogo de cuenta muestra selector de color y límite oculto para no crédito', document.querySelectorAll('#accColorGrid .acc-color-opt').length === Object.keys(ACCOUNT_COLORS).length && document.querySelector('#accLimitWrap').hidden && document.querySelector('#accColor').value === 'verde');
+  setVal('#accName', 'Tarjeta Viajes');
+  setVal('#accType', 'credito');
+  ok('al elegir crédito aparece el límite y el color cambia a vino', !document.querySelector('#accLimitWrap').hidden && document.querySelector('#accColor').value === 'vino' && document.querySelector('#accLimit').value === '50000' && document.querySelector('#accInitialLabel').textContent === 'Deuda inicial');
+  document.querySelector('#accColorGrid [data-acc-color="lavanda"]').click();
+  setVal('#accInitial', '-1000');
+  setVal('#accLimit', '25000');
+  await submitForm();
+  const travel = state.accounts.find(a => a.name === 'Tarjeta Viajes');
+  ok('cuenta de crédito agregada con color y límite', !!travel && travel.type === 'credito' && travel.color === 'lavanda' && travel.limit === 25000 && closeEnough(creditLimitOf(travel), 25000), JSON.stringify(travel));
+  ok('crédito disponible inicial = límite - deuda', !!travel && closeEnough(creditAvailable(travel), 24000), travel ? creditAvailable(travel) : 'sin cuenta');
+  ok('modal de cuenta de crédito se cerró', document.querySelector('#modalRoot').hidden);
+  const travelCard = document.querySelector('#viewContent .detail-panel');
+  ok('tarjeta de crédito muestra límite y disponible', !!travelCard && travelCard.textContent.includes('Crédito disponible') && travelCard.textContent.includes(formatMoney(24000)) && travelCard.textContent.includes('Límite') && travelCard.textContent.includes(formatMoney(25000)) && !!travelCard.querySelector('.credit-progress'), travelCard ? travelCard.textContent : 'sin tarjeta');
+  const travelIconColor = travelCard ? getComputedStyle(travelCard.querySelector('.type-icon')).color : '';
+  ok('color personalizado se aplica al icono de la cuenta', travelIconColor === 'rgb(124, 92, 214)', travelIconColor);
+
+  openAccountDialog();
+  setVal('#accName', 'Crédito sin límite');
+  setVal('#accType', 'credito');
+  setVal('#accLimit', '0');
+  await submitForm();
+  ok('tarjeta de crédito rechaza límite cero', !document.querySelector('#modalRoot').hidden && /límite de crédito/i.test(document.querySelector('.form-error')?.textContent || ''), document.querySelector('.form-error')?.textContent || 'sin error');
+  document.querySelector('[data-action="close-modal"]')?.click();
+  await sleep(30);
+
+  if (travel) {
+    openTransactionDialog();
+    setVal('#txAmount', '500');
+    setVal('#txAccount', travel.id);
+    setVal('#txCategory', 'Comida');
+    setVal('#txDate', today);
+    setVal('#txNote', 'Compra tarjeta viajes');
+    await submitForm();
+    ok('gasto en tarjeta de crédito reduce el crédito disponible', closeEnough(creditAvailable(travel), 23500), creditAvailable(travel));
+    openTransactionDialog();
+    document.querySelector('#txTypeSeg [data-txtype="ingreso"]').click();
+    setVal('#txAmount', '200');
+    setVal('#txAccount', travel.id);
+    setVal('#txDate', today);
+    setVal('#txNote', 'Abono tarjeta viajes');
+    await submitForm();
+    ok('ingreso en tarjeta de crédito aumenta el crédito disponible', closeEnough(creditAvailable(travel), 23700), creditAvailable(travel));
+    setView('accounts');
+    const travelCard2 = document.querySelector('#viewContent .detail-panel');
+    ok('tarjeta refleja el crédito disponible tras movimientos', !!travelCard2 && travelCard2.querySelector('.credit-line strong')?.textContent === formatMoney(23700) && travelCard2.querySelector('.credit-progress > span')?.style.width === '5.2%', travelCard2 ? travelCard2.querySelector('.credit-line strong')?.textContent + ' / ' + travelCard2.querySelector('.credit-progress > span')?.style.width : 'sin tarjeta');
+
+    const bankPrePay = accountBalance('acc-bank');
+    openTransactionDialog();
+    document.querySelector('#txTypeSeg [data-txtype="transferencia"]').click();
+    setVal('#txAmount', '300');
+    setVal('#txAccount', 'acc-bank');
+    setVal('#txTo', travel.id);
+    setVal('#txDate', today);
+    setVal('#txNote', 'Pago tarjeta viajes');
+    await submitForm();
+    ok('pago por transferencia a la tarjeta aumenta el crédito disponible', closeEnough(creditAvailable(travel), 24000) && closeEnough(accountBalance('acc-bank'), bankPrePay - 300), creditAvailable(travel) + ' / banco ' + accountBalance('acc-bank'));
+
+    openAccountDialog(travel.id);
+    ok('editar cuenta precarga nombre, color y límite', document.querySelector('#accName').value === 'Tarjeta Viajes' && document.querySelector('#accColor').value === 'lavanda' && document.querySelector('#accLimit').value === '25000' && !document.querySelector('#accLimitWrap').hidden);
+    setVal('#accName', 'Tarjeta Viajes Plus');
+    document.querySelector('#accColorGrid [data-acc-color="coral"]').click();
+    setVal('#accLimit', '30000');
+    await submitForm();
+    ok('editar cuenta actualiza nombre, color y límite sin perder movimientos', travel.name === 'Tarjeta Viajes Plus' && travel.color === 'coral' && travel.limit === 30000 && state.transactions.filter(t => t.accountId === travel.id).length === 2 && state.transactions.filter(t => t.toAccountId === travel.id).length === 1, JSON.stringify(travel));
+    ok('editar límite recalcula el crédito disponible', closeEnough(creditAvailable(travel), 29000), creditAvailable(travel));
+
+    setView('accounts');
+    const editBtn = document.querySelector('#viewContent .detail-panel [data-action="edit-account"]');
+    editBtn?.click();
+    await sleep(30);
+    ok('botón editar cuenta abre el diálogo', !document.querySelector('#modalRoot').hidden && document.querySelector('#accName')?.value === 'Tarjeta Viajes Plus');
+    closeModal(false);
+    await sleep(20);
+
+    state.transactions = state.transactions.filter(t => t.accountId !== travel.id && t.toAccountId !== travel.id);
+    state.accounts = state.accounts.filter(a => a.id !== travel.id);
+    renderAll();
+  }
+
+  // ---------- rediseño: barra lateral agrupada, detalle y gráfica ----------
+  ui.selectedAccount = 'all';
+  setView('accounts');
+  ok('vista de cuentas inicia en Todas las cuentas', ui.selectedAccount === 'all' && document.querySelector('#viewContent .detail-title h2')?.textContent === 'Todas las cuentas', document.querySelector('#viewContent .detail-title h2')?.textContent);
+  const groupsNow = accountGroups();
+  ok('cuentas agrupadas por tipo con totales', document.querySelectorAll('#sideAccounts .side-group').length === groupsNow.length && [...document.querySelectorAll('#sideAccounts .side-group')].every((el, i) => el.querySelector('.side-group-toggle span')?.textContent === groupsNow[i].label && el.querySelector('.side-group-total')?.textContent === formatMoney(groupsNow[i].total)), groupsNow.map(g => g.label + '=' + g.total).join(', '));
+  ok('grupos de la barra lateral incluyen crédito, banco y efectivo', ['Tarjetas de crédito', 'Cuentas bancarias', 'Efectivo'].every(l => groupsNow.some(g => g.label === l)), groupsNow.map(g => g.label).join(','));
+  ok('barra lateral muestra métricas Pasivos, Hoy, Efectivo e Inversión', document.querySelectorAll('#sideMetrics .side-metric').length === 4 && ['Pasivos', 'Hoy', 'Efectivo', 'Inversión'].every(l => [...document.querySelectorAll('#sideMetrics .sm-label')].some(e => e.textContent === l)), document.querySelector('#sideMetrics')?.textContent);
+  ok('barra inferior tiene 5 pestañas', document.querySelectorAll('#nav .nav-btn').length === 5 && ['accounts', 'movements', 'budgets', 'recurring', 'reports'].every(v => !!document.querySelector('#nav .nav-btn[data-view="' + v + '"]')), document.querySelectorAll('#nav .nav-btn').length);
+  const bankGroup = [...document.querySelectorAll('#sideAccounts .side-group')].find(g => g.querySelector('.side-group-toggle span')?.textContent === 'Cuentas bancarias');
+  bankGroup?.querySelector('[data-action="toggle-account-group"]')?.click();
+  await sleep(20);
+  const collapsedBank = [...document.querySelectorAll('#sideAccounts .side-group')].find(g => g.classList.contains('collapsed'));
+  ok('grupo de cuentas se pliega y oculta sus filas', !!collapsedBank && collapsedBank.querySelector('.side-group-toggle')?.getAttribute('aria-expanded') === 'false' && !collapsedBank.querySelector('.side-account'), collapsedBank ? collapsedBank.textContent : 'sin grupo');
+  document.querySelector('#sideAccounts [data-action="toggle-account-group"][data-group="banco"]')?.click();
+  await sleep(20);
+  ok('grupo de cuentas se despliega de nuevo', !document.querySelector('#sideAccounts [data-action="toggle-account-group"][data-group="banco"]')?.closest('.side-group')?.classList.contains('collapsed'));
+  state.accounts.push({ id: 'test-inv', name: 'Fondo Indexado', type: 'inversion', initial: 5000 });
+  renderAll();
+  ok('grupo Inversiones aparece al tener cuentas de inversión', accountGroups().some(g => g.key === 'inversion') && [...document.querySelectorAll('#sideAccounts .side-group-toggle span')].some(e => e.textContent === 'Inversiones'));
+  state.accounts = state.accounts.filter(a => a.id !== 'test-inv');
+  renderAll();
+  document.querySelector('#sideAccounts [data-action="select-account"][data-id="acc-bank"]')?.click();
+  await sleep(20);
+  ok('clic en cuenta muestra su detalle', ui.selectedAccount === 'acc-bank' && document.querySelector('#viewContent .detail-title h2')?.textContent === 'Cuenta principal' && document.querySelector('#viewContent .detail-balance')?.textContent === formatMoney(accountBalance('acc-bank')), document.querySelector('#viewContent .detail-title h2')?.textContent);
+  ok('fila activa de la barra lateral marca aria-current', document.querySelector('#sideAccounts .side-account.active')?.getAttribute('data-id') === 'acc-bank' && document.querySelector('#sideAccounts .side-account.active')?.getAttribute('aria-current') === 'true');
+  ok('vista agregada muestra el patrimonio neto', (() => { selectAccount('all'); return document.querySelector('#viewContent .detail-title h2')?.textContent === 'Todas las cuentas' && document.querySelector('#viewContent .detail-balance')?.textContent === formatMoney(totalNetWorth()); })());
+  const seriesAll = accountBalanceSeries('all', '1M');
+  ok('serie de saldo usa datos reales y cierra en el saldo actual', seriesAll.points.length === 30 && closeEnough(seriesAll.closing, totalNetWorth()) && closeEnough(seriesAll.points[seriesAll.points.length - 1].value, totalNetWorth()) && closeEnough(seriesAll.opening, balanceOnDate('all', ymd(addDays(periodStartDate('1M'), -1)))), `${seriesAll.opening} -> ${seriesAll.closing}`);
+  selectAccount('acc-bank');
+  const svgChart = document.querySelector('#viewContent .detail-chart svg');
+  ok('gráfica SVG de evolución con área, línea y puntos', !!svgChart && svgChart.getAttribute('role') === 'img' && !!svgChart.querySelector('.chart-line') && !!svgChart.querySelector('.chart-area') && !!svgChart.querySelector('.chart-dot') && svgChart.querySelectorAll('.chart-point').length === 30, svgChart ? svgChart.querySelectorAll('.chart-point').length : 'sin svg');
+  ok('punto final de la gráfica describe fecha y saldo real', (() => { const t = svgChart?.querySelector('.chart-dot title')?.textContent || ''; return t.includes(ymd(todayDate())) && t.includes(formatMoney(accountBalance('acc-bank'))); })(), svgChart?.querySelector('.chart-dot title')?.textContent);
+  ok('selector de periodo tiene 1S, 1M, 3M, 6M y 1A', [...document.querySelectorAll('#viewContent [data-action="chart-period"]')].map(b => b.getAttribute('data-period')).join(',') === '1S,1M,3M,6M,1A');
+  document.querySelector('#viewContent [data-action="chart-period"][data-period="1A"]')?.click();
+  await sleep(20);
+  ok('cambiar periodo actualiza gráfica y estado', ui.chartPeriod === '1A' && document.querySelector('#viewContent [data-action="chart-period"][data-period="1A"]')?.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('#viewContent .chart-point').length === 365, document.querySelectorAll('#viewContent .chart-point').length);
+  const moneyTicks = [...document.querySelectorAll('#viewContent .chart-axis')].map(e => e.textContent);
+  ok('eje de la gráfica en modo dinero usa formato compacto', moneyTicks.some(t => /^−?\$/.test(t)), moneyTicks.join(' | '));
+  document.querySelector('#viewContent [data-action="chart-mode"][data-mode="percent"]')?.click();
+  await sleep(20);
+  const pctTicks = [...document.querySelectorAll('#viewContent .chart-axis')].map(e => e.textContent);
+  ok('modo porcentaje muestra variación en el eje', ui.chartMode === 'percent' && document.querySelector('#viewContent .detail-chart')?.getAttribute('data-mode') === 'percent' && pctTicks.some(t => /%$/.test(t)) && document.querySelector('#viewContent [data-action="chart-mode"][data-mode="percent"]')?.getAttribute('aria-pressed') === 'true', pctTicks.join(' | '));
+  document.querySelector('#viewContent [data-action="chart-mode"][data-mode="money"]')?.click();
+  await sleep(20);
+  ok('modo dinero vuelve a mostrar saldos', ui.chartMode === 'money' && document.querySelector('#viewContent .detail-chart')?.getAttribute('data-mode') === 'money');
+  ok('pestaña Resumen muestra 5 tarjetas y movimientos recientes', document.querySelectorAll('#viewContent .summary-card').length === 5 && document.querySelector('#viewContent [data-action="detail-tab"][data-tab="resumen"]')?.getAttribute('aria-selected') === 'true' && document.querySelectorAll('#viewContent .detail-tx-list .tx-row').length >= 1, document.querySelectorAll('#viewContent .summary-card').length);
+  document.querySelector('#viewContent [data-action="detail-tab"][data-tab="movimientos"]')?.click();
+  await sleep(20);
+  const periodRows = document.querySelectorAll('#viewContent .detail-tx-list .tx-row').length;
+  ok('pestaña Movimientos lista los movimientos del periodo', ui.detailTab === 'movimientos' && document.querySelector('#viewContent [data-action="detail-tab"][data-tab="movimientos"]')?.getAttribute('aria-selected') === 'true' && !document.querySelector('#viewContent .summary-cards') && periodRows === periodTransactions('acc-bank', ui.chartPeriod).length && periodRows >= 1, periodRows + ' vs ' + periodTransactions('acc-bank', ui.chartPeriod).length);
+  document.querySelector('#viewContent [data-action="detail-tab"][data-tab="resumen"]')?.click();
+  await sleep(20);
+  const wasPriv = state.settings.hideAmounts;
+  if (!wasPriv) togglePrivacy();
+  const privMoneyTicks = [...document.querySelectorAll('#viewContent .chart-axis')].map(e => e.textContent).filter(t => t.includes('$') || t.includes('−'));
+  const privTitleAmount = (document.querySelector('#viewContent .chart-dot title')?.textContent || '').split('·')[1] || '';
+  ok('privacidad enmascara etiquetas y tooltips de la gráfica', privMoneyTicks.length === 5 && privMoneyTicks.every(t => t.includes('$***') && !/\d/.test(t)) && privTitleAmount.includes('******') && !/\d/.test(privTitleAmount), privMoneyTicks.join(' | ') + ' / ' + privTitleAmount);
+  if (!wasPriv) togglePrivacy();
+  const shownTicks = [...document.querySelectorAll('#viewContent .chart-axis')].map(e => e.textContent);
+  ok('al desactivar privacidad las etiquetas vuelven a mostrar cifras', shownTicks.some(t => /\d/.test(t)) && !shownTicks.some(t => t.includes('$***')), shownTicks.slice(0, 3).join(' | '));
+  document.querySelector('#sideToggle')?.click();
+  await sleep(20);
+  ok('botón pliega la barra lateral', ui.sidebarCollapsed === true && document.querySelector('#appShell').classList.contains('side-collapsed') && document.querySelector('#sideToggle').getAttribute('aria-expanded') === 'false');
+  document.querySelector('#sideToggle')?.click();
+  await sleep(20);
+  ok('botón despliega la barra lateral', ui.sidebarCollapsed === false && !document.querySelector('#appShell').classList.contains('side-collapsed') && document.querySelector('#sideToggle').getAttribute('aria-expanded') === 'true');
+  setVal('#globalSearch', 'súper');
+  await sleep(30);
+  ok('búsqueda superior salta a Movimientos con el término', ui.view === 'movements' && ui.search === 'súper' && document.querySelector('#txSearch')?.value === 'súper' && document.querySelectorAll('#txList .tx-row').length >= 1, ui.view + ' / ' + ui.search + ' / ' + document.querySelectorAll('#txList .tx-row').length);
+  ui.search = ''; ui.movementScope = 'month';
+  setView('accounts');
+  ok('pestaña inferior de Cuentas queda activa', document.querySelector('#nav .nav-btn[data-view="accounts"]')?.classList.contains('active') && document.querySelector('#nav .nav-btn[data-view="accounts"]')?.getAttribute('aria-current') === 'page');
+
+  // ---------- agregar cuentas: botón persistente desde cero y con cuentas ----------
+  setView('accounts');
+  ok('barra lateral ya no muestra Agregar cuenta; solo el detalle', !document.querySelector('#sideAccounts [data-action="new-account"]') && !document.querySelector('#sideAccounts .side-add-account'));
+  ok('detalle de cuentas muestra botón Agregar cuenta', !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
+  const savedAccountsForEmpty = state.accounts.slice();
+  state.accounts = [];
+  ui.selectedAccount = 'all';
+  renderAll();
+  ok('sin cuentas, el estado vacío ofrece Agregar cuenta y la barra no', !!document.querySelector('#viewContent [data-action="new-account"]') && !document.querySelector('#sideAccounts [data-action="new-account"]') && document.querySelector('#sideAccounts .side-empty').textContent.includes('panel principal'));
+  openAccountDialog();
+  setVal('#accName', 'Primera Cuenta');
+  setVal('#accInitial', '50');
+  await submitForm();
+  ok('al crear la primera cuenta no desaparece la opción de agregar otra', state.accounts.length === 1 && !document.querySelector('#sideAccounts [data-action="new-account"]') && !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'), state.accounts.length + ' / ' + !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
+  state.accounts = savedAccountsForEmpty;
+  ui.selectedAccount = 'all';
+  renderAll();
+  document.querySelector('#viewContent .detail-actions [data-action="new-account"]')?.click();
+  await sleep(30);
+  ok('botón del detalle abre el diálogo de cuenta', !document.querySelector('#modalRoot').hidden && !!document.querySelector('#accName') && document.querySelector('#modalTitle')?.textContent === 'Agregar cuenta');
+  setVal('#accName', 'Cuenta Persistente');
+  setVal('#accType', 'banco');
+  setVal('#accInitial', '120');
+  await submitForm();
+  const persistentAcc = state.accounts.find(a => a.name === 'Cuenta Persistente');
+  ok('cuenta creada desde el botón persistente', !!persistentAcc && document.querySelector('#modalRoot').hidden);
+  ok('tras crear una cuenta sigue visible Agregar cuenta en el detalle y no en la barra', !document.querySelector('#sideAccounts [data-action="new-account"]') && !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
+  if (persistentAcc) state.accounts = state.accounts.filter(a => a.id !== persistentAcc.id);
+  ui.selectedAccount = 'all';
+  renderAll();
+
+  // ---------- ojos de privacidad por cuenta y grupo ----------
+  state.settings.hideAmounts = false;
+  state.settings.hiddenBalances = { accounts: [], groups: [] };
+  applyPrivacy();
+  renderAll();
+  const hbSan = sanitizeState({ settings: { hiddenBalances: { accounts: ['a', 2, ''], groups: ['banco', null] } } }).settings.hiddenBalances;
+  ok('sanitiza saldos ocultos por cuenta y grupo', hbSan.accounts.length === 1 && hbSan.accounts[0] === 'a' && hbSan.groups.length === 1 && hbSan.groups[0] === 'banco', JSON.stringify(hbSan));
+  const findSideGroup = label => [...document.querySelectorAll('#sideAccounts .side-group')].find(g => g.querySelector('.side-group-toggle span')?.textContent === label);
+  ok('la barra lateral ya no muestra botones de contactos ni de agregar cuenta', !document.querySelector('#contactsBtn') && !document.querySelector('.side-controls [data-action="open-contacts"]') && !document.querySelector('#sideAccounts .side-add-account'));
+  findSideGroup('Cuentas bancarias')?.querySelector('[data-action="toggle-balance-privacy"][data-scope="group"]')?.click();
+  await sleep(20);
+  const bankGroupAfter = findSideGroup('Cuentas bancarias');
+  const creditGroupAfter = findSideGroup('Tarjetas de crédito');
+  const bankAccountsNow = accountGroups().find(g => g.key === 'banco').accounts;
+  ok('ojo de grupo oculta el total del grupo y los saldos de todas sus cuentas', bankGroupAfter?.querySelector('.side-group-total')?.textContent === maskMoney(accountGroups().find(g => g.key === 'banco').total) && bankGroupAfter.querySelectorAll('.side-acc-balance').length === bankAccountsNow.length && [...bankGroupAfter.querySelectorAll('.side-acc-balance')].every(el => el.textContent.includes('******')) && !state.settings.hideAmounts && !document.body.classList.contains('privacy'), bankGroupAfter ? bankGroupAfter.textContent : 'sin grupo');
+  ok('ojo de grupo no afecta a otros grupos ni al patrimonio global', creditGroupAfter?.querySelector('.side-group-total')?.textContent === formatMoney(accountGroups().find(g => g.key === 'credito').total) && [...creditGroupAfter.querySelectorAll('.side-acc-balance')].every(el => !el.textContent.includes('******')) && document.querySelector('#sideNetWorth')?.textContent === formatMoney(totalNetWorth()));
+  ok('ojo de grupo marca aria-pressed en el grupo y en sus cuentas', bankGroupAfter?.querySelector('[data-action="toggle-balance-privacy"][data-scope="group"]')?.getAttribute('aria-pressed') === 'true' && bankAccountsNow.every(a => document.querySelector('#sideAccounts [data-action="toggle-balance-privacy"][data-scope="account"][data-key="' + a.id + '"]')?.getAttribute('aria-pressed') === 'true') && state.settings.hiddenBalances.groups.includes('banco') && bankAccountsNow.every(a => state.settings.hiddenBalances.accounts.includes(a.id)));
+  bankGroupAfter?.querySelector('[data-action="toggle-balance-privacy"][data-scope="group"]')?.click();
+  await sleep(20);
+  const bankGroupShown = findSideGroup('Cuentas bancarias');
+  ok('segundo clic en el ojo de grupo vuelve a mostrar el grupo y sus cuentas', bankGroupShown?.querySelector('.side-group-total')?.textContent === formatMoney(accountGroups().find(g => g.key === 'banco').total) && [...bankGroupShown.querySelectorAll('.side-acc-balance')].every(el => !el.textContent.includes('******')) && state.settings.hiddenBalances.accounts.length === 0 && state.settings.hiddenBalances.groups.length === 0, bankGroupShown ? bankGroupShown.textContent : 'sin grupo');
+  document.querySelector('#sideAccounts [data-action="toggle-balance-privacy"][data-scope="account"][data-key="acc-bank"]')?.click();
+  await sleep(20);
+  const bankRowBalance = document.querySelector('#sideAccounts .side-account[data-id="acc-bank"] .side-acc-balance');
+  const creditRowBalance = document.querySelector('#sideAccounts .side-account[data-id="acc-credit"] .side-acc-balance');
+  ok('ojo de cuenta oculta solo el saldo de esa cuenta', bankRowBalance?.textContent === maskMoney(accountBalance('acc-bank')) && creditRowBalance?.textContent === formatMoney(accountBalance('acc-credit')) && !state.settings.hideAmounts, bankRowBalance?.textContent + ' / ' + creditRowBalance?.textContent);
+  ok('ojo de cuenta marca aria-pressed y no cambia la cuenta seleccionada', document.querySelector('#sideAccounts [data-action="toggle-balance-privacy"][data-scope="account"][data-key="acc-bank"]')?.getAttribute('aria-pressed') === 'true' && ui.selectedAccount === 'all');
+  document.querySelector('#privacyBtn')?.click();
+  await sleep(30);
+  ok('ojo global sigue ocultando todos los montos aunque haya ojos locales', state.settings.hideAmounts && document.querySelector('#sideNetWorth')?.textContent === maskMoney(totalNetWorth()) && [...document.querySelectorAll('#sideAccounts .side-acc-balance')].every(el => el.textContent.includes('******')) && [...document.querySelectorAll('#sideAccounts .side-group-total')].every(el => el.textContent.includes('******')));
+  document.querySelector('#privacyBtn')?.click();
+  await sleep(30);
+  state.settings.hiddenBalances = { accounts: [], groups: [] };
+  saveState();
+  renderAll();
+  ok('al quitar ojos locales los saldos vuelven a verse', !document.querySelector('#sideAccounts .side-acc-balance')?.textContent.includes('******') && !document.querySelector('#sideAccounts .side-group-total')?.textContent.includes('******'));
+
+  // ---------- opciones rápidas superiores ----------
+  setView('accounts');
+  closeModal(false);
+  const qbtn = document.querySelector('#quickOptionsBtn');
+  ok('control superior derecho abre opciones rápidas con aria', !!qbtn && qbtn.getAttribute('data-action') === 'toggle-quick-options' && qbtn.getAttribute('aria-haspopup') === 'dialog' && qbtn.getAttribute('aria-expanded') === 'false');
+  qbtn?.click();
+  await sleep(20);
+  const qpop = document.querySelector('#quickOptions');
+  ok('opciones rápidas se abren sin abrir ajustes completos', !!qpop && !qpop.hidden && document.querySelector('#modalRoot').hidden && qbtn.getAttribute('aria-expanded') === 'true');
+  ok('opciones rápidas incluyen tema, acento, moneda y privacidad', qpop.querySelectorAll('.quick-theme-opt').length === 3 && qpop.querySelectorAll('.quick-accent-opt').length === 4 && qpop.querySelectorAll('.quick-currency-opt').length === 3 && !!qpop.querySelector('[role="switch"][data-action="toggle-privacy"]') && qpop.textContent.includes('Opciones rápidas'));
+  qpop.querySelector('.quick-theme-opt[data-theme-choice="dark"]')?.click();
+  await sleep(30);
+  ok('opciones rápidas cambian el tema sin cerrar el panel', state.settings.theme === 'dark' && document.body.getAttribute('data-theme') === 'dark' && !qpop.hidden && qpop.querySelector('.quick-theme-opt[data-theme-choice="dark"]')?.getAttribute('aria-pressed') === 'true');
+  qpop.querySelector('.quick-accent-opt[data-accent-choice="bosque"]')?.click();
+  await sleep(30);
+  ok('opciones rápidas cambian el acento', state.settings.accent === 'bosque' && document.body.getAttribute('data-accent') === 'bosque' && qpop.querySelector('.quick-accent-opt[data-accent-choice="bosque"]')?.classList.contains('active'));
+  qpop.querySelector('.quick-currency-opt[data-currency="USD"]')?.click();
+  await sleep(30);
+  ok('opciones rápidas cambian la moneda y reformatean', state.settings.currency === 'USD' && formatMoney(10) === 'US$10.00' && qpop.querySelector('.quick-currency-opt[data-currency="USD"]')?.classList.contains('active'));
+  qpop.querySelector('[role="switch"][data-action="toggle-privacy"]')?.click();
+  await sleep(40);
+  ok('interruptor rápido de privacidad oculta los montos', state.settings.hideAmounts && document.body.classList.contains('privacy') && qpop.querySelector('[role="switch"][data-action="toggle-privacy"]')?.getAttribute('aria-checked') === 'true');
+  qpop.querySelector('[role="switch"][data-action="toggle-privacy"]')?.click();
+  await sleep(40);
+  qpop.querySelector('[data-action="close-quick-options"]')?.click();
+  await sleep(20);
+  ok('opciones rápidas se cierran y devuelven aria-expanded', qpop.hidden && qbtn.getAttribute('aria-expanded') === 'false' && ui.quickOptionsOpen === false);
+  qbtn?.click();
+  await sleep(20);
+  document.querySelector('#quickOptions [data-action="open-settings"]')?.click();
+  await sleep(30);
+  ok('desde opciones rápidas se abren los ajustes completos', !document.querySelector('#modalRoot').hidden && document.querySelector('#modalTitle')?.textContent === 'Ajustes' && document.querySelector('#quickOptions').hidden);
+  closeModal(false);
+  await sleep(20);
+  setTheme('light');
+  setAccent('vino');
+  setCurrency('MXN');
+  ok('valores de apariencia restaurados tras opciones rápidas', state.settings.theme === 'light' && state.settings.accent === 'vino' && state.settings.currency === 'MXN' && document.body.getAttribute('data-theme') === 'light' && document.body.getAttribute('data-accent') === 'vino');
+
+  // ---------- movimientos: alta, validación, transferencia, búsqueda ----------
+  state.accounts.push({ id: 'test-savings', name: 'Test Ahorro', type: 'ahorro', initial: 1000 });
+  setView('movements');
+  ui.month = startOfMonth(todayDate());
+  ui.movementScope = 'month';
+  renderAll();
+  const cashBefore = accountBalance('acc-cash');
+  openTransactionDialog();
+  setVal('#txAmount', '150.75');
+  setVal('#txAccount', 'acc-cash');
+  setVal('#txCategory', 'Comida');
+  setVal('#txDate', today);
+  setVal('#txNote', 'Cena <img src=x onerror=alert(1)>');
+  await submitForm();
+  const addedTx = state.transactions.find(t => t.note === 'Cena <img src=x onerror=alert(1)>');
+  ok('gasto agregado con nota', !!addedTx && addedTx.type === 'gasto' && closeEnough(addedTx.amount, 150.75));
+  ok('el gasto baja el saldo de efectivo', closeEnough(accountBalance('acc-cash'), cashBefore - 150.75));
+  ok('nota con HTML no inyecta etiquetas', !document.querySelector('#viewContent img') && document.querySelector('#viewContent').textContent.includes('Cena <img src=x onerror=alert(1)>'));
+
+  openTransactionDialog();
+  document.querySelector('#txTypeSeg [data-txtype="transferencia"]').click();
+  setVal('#txAmount', '100');
+  setVal('#txAccount', 'acc-bank');
+  setVal('#txTo', 'acc-bank');
+  setVal('#txDate', today);
+  await submitForm();
+  ok('transferencia a la misma cuenta se rechaza', !document.querySelector('#modalRoot').hidden && /distinta/i.test(document.querySelector('.form-error')?.textContent || ''), document.querySelector('.form-error')?.textContent || 'sin error');
+  const bankBeforeT = accountBalance('acc-bank');
+  const savBeforeT = accountBalance('test-savings');
+  setVal('#txTo', 'test-savings');
+  setVal('#txNote', 'Traspaso de prueba');
+  await submitForm();
+  ok('transferencia válida se registra', state.transactions.some(t => t.type === 'transferencia' && t.note === 'Traspaso de prueba' && t.toAccountId === 'test-savings'));
+  ok('transferencia resta origen y suma destino', closeEnough(accountBalance('acc-bank'), bankBeforeT - 100) && closeEnough(accountBalance('test-savings'), savBeforeT + 100), `${accountBalance('acc-bank')} / ${accountBalance('test-savings')}`);
+  ok('modal de transferencia cerrado', document.querySelector('#modalRoot').hidden);
+
+  // búsqueda
+  ui.search = 'súper';
+  ui.accountFilter = 'all';
+  ui.movementScope = 'month';
+  ui.month = startOfMonth(todayDate());
+  setView('movements');
+  setVal('#txSearch', 'súper');
+  const rowsSearch = [...document.querySelectorAll('#txList .tx-row')];
+  ok('búsqueda por nota/categoría filtra', rowsSearch.length >= 1 && rowsSearch.every(r => normalizeText(r.textContent).includes('super')), rowsSearch.map(r => r.textContent).join(' | '));
+  setVal('#txSearch', 'zzzz-no-existe');
+  ok('búsqueda sin resultados muestra estado vacío', !!document.querySelector('#txList .empty'));
+  ui.search = '';
+  setVal('#txSearch', '');
+  setVal('#accountFilter', 'acc-credit');
+  const creditRows = [...document.querySelectorAll('#txList .tx-row')];
+  ok('filtro por cuenta coincide con los datos', creditRows.length === filteredTransactions().length && creditRows.length > 0, `${creditRows.length} vs ${filteredTransactions().length}`);
+  ui.accountFilter = 'all';
+  renderMovements(document.querySelector('#viewContent'));
+
+  // eliminar movimiento
+  if (addedTx) {
+    const pTx = deleteTransaction(addedTx.id);
+    await sleep(40);
+    await submitForm();
+    await pTx;
+    ok('movimiento eliminado', !state.transactions.some(t => t.id === addedTx.id));
+  }
+
+  // ---------- contactos: gestión y uso en transferencias/gastos ----------
+  ok('semilla incluye contactos de ejemplo', Array.isArray(state.contacts) && state.contacts.length >= 4 && state.contacts.some(c => c.name === 'Juan Pérez'), state.contacts.map(c => c.name).join(','));
+  const badContacts = sanitizeState({ contacts: [{ id: 'x', name: '  Ana  ', note: '  Vecina  ' }, { id: 'x', name: 'Duplicado' }, { id: 'y', name: '' }], transactions: [{ id: 't', contactId: 123 }] }).contacts;
+  ok('sanitiza contactos y conserva solo los válidos', badContacts.length === 2 && badContacts[0].name === 'Ana' && badContacts[0].note === 'Vecina' && sanitizeState({ transactions: [{ contactId: 123 }] }).transactions[0].contactId === '', JSON.stringify(badContacts));
+  document.querySelector('#quickOptionsBtn')?.click();
+  await sleep(20);
+  document.querySelector('#quickOptions [data-action="open-contacts"]')?.click();
+  await sleep(30);
+  ok('botón de contactos abre el apartado de gestión', !document.querySelector('#modalRoot').hidden && document.querySelector('#modalTitle')?.textContent === 'Contactos' && document.querySelectorAll('#modalRoot .contact-row').length === state.contacts.length && !!document.querySelector('#modalRoot [data-action="new-contact"]'));
+  document.querySelector('#modalRoot [data-action="new-contact"]')?.click();
+  await sleep(30);
+  ok('formulario de nuevo contacto con campos', !!document.querySelector('#contactName') && !!document.querySelector('#contactNote') && document.querySelector('#modalTitle')?.textContent === 'Nuevo contacto');
+  setVal('#contactName', 'Café Central');
+  setVal('#contactNote', 'Cafetería');
+  await submitForm(140);
+  await sleep(140);
+  const cafe = state.contacts.find(c => c.name === 'Café Central');
+  ok('contacto nuevo se guarda y vuelve a la lista', !!cafe && cafe.note === 'Cafetería' && document.querySelector('#modalTitle')?.textContent === 'Contactos' && document.querySelector('#modalRoot').textContent.includes('Café Central'), JSON.stringify(cafe));
+  document.querySelector('#modalRoot [data-action="new-contact"]')?.click();
+  await sleep(30);
+  setVal('#contactName', 'café central');
+  await submitForm(80);
+  ok('contacto duplicado se rechaza', !document.querySelector('#modalRoot').hidden && /existe/i.test(document.querySelector('.form-error')?.textContent || ''), document.querySelector('.form-error')?.textContent || 'sin error');
+  document.querySelector('#modalRoot [data-action="close-modal"]')?.click();
+  await sleep(140);
+  const cafeRow = [...document.querySelectorAll('#modalRoot .contact-row')].find(r => r.textContent.includes('Café Central'));
+  cafeRow?.querySelector('[data-action="edit-contact"]')?.click();
+  await sleep(30);
+  ok('editar contacto precarga sus datos', document.querySelector('#contactName')?.value === 'Café Central' && document.querySelector('#contactNote')?.value === 'Cafetería');
+  setVal('#contactName', 'Café Central Norte');
+  setVal('#contactNote', 'Cafetería de barrio');
+  await submitForm(140);
+  await sleep(140);
+  ok('editar contacto actualiza la lista', state.contacts.some(c => c.name === 'Café Central Norte' && c.note === 'Cafetería de barrio') && document.querySelector('#modalRoot').textContent.includes('Café Central Norte'));
+  closeModal(false);
+  await sleep(20);
+
+  openTransactionDialog();
+  const contactSel = document.querySelector('#txContact');
+  ok('diálogo de gasto ofrece selector de contactos y gestión', !!contactSel && [...contactSel.options].some(o => o.textContent.includes('Café Central Norte')) && !document.querySelector('#txContactWrap').hidden && !!document.querySelector('#modalRoot [data-action="open-contacts"]'));
+  setVal('#txAmount', '85');
+  setVal('#txAccount', 'acc-cash');
+  setVal('#txCategory', 'Comida');
+  setVal('#txDate', today);
+  setVal('#txContact', cafe ? cafe.id : '');
+  setVal('#txNote', 'Desayuno con contacto');
+  await submitForm();
+  const cafeTx = state.transactions.find(t => t.note === 'Desayuno con contacto');
+  ok('gasto guarda el contacto elegido', !!cafeTx && cafeTx.contactId === cafe.id, JSON.stringify(cafeTx));
+  setView('movements');
+  ui.search = ''; ui.accountFilter = 'all'; ui.movementScope = 'month'; ui.month = startOfMonth(todayDate());
+  renderMovements(document.querySelector('#viewContent'));
+  const cafeRowEl = document.querySelector('#txList .tx-row[data-tx-id="' + (cafeTx ? cafeTx.id : '') + '"]');
+  ok('fila de gasto indica el contacto', !!cafeRowEl && cafeRowEl.querySelector('.tx-meta')?.textContent.includes('Café Central Norte'), cafeRowEl ? cafeRowEl.textContent : 'sin fila');
+
+  openTransactionDialog();
+  document.querySelector('#txTypeSeg [data-txtype="transferencia"]')?.click();
+  await sleep(20);
+  ok('transferencia pide a quién se transfiere y muestra contactos', !document.querySelector('#txContactWrap').hidden && /A quién transfieres/i.test(document.querySelector('#txContactLabel')?.textContent || '') && [...document.querySelector('#txContact').options].some(o => o.textContent.includes('Juan Pérez')));
+  setVal('#txAmount', '75');
+  setVal('#txAccount', 'acc-bank');
+  setVal('#txTo', 'test-savings');
+  setVal('#txDate', today);
+  setVal('#txContact', 'con-juan');
+  setVal('#txNote', 'Traspaso a Juan');
+  await submitForm();
+  const juanTx = state.transactions.find(t => t.type === 'transferencia' && t.note === 'Traspaso a Juan');
+  ok('transferencia guarda el contacto indicado', !!juanTx && juanTx.contactId === 'con-juan' && juanTx.toAccountId === 'test-savings', JSON.stringify(juanTx));
+  setView('movements');
+  ui.search = 'Juan Pérez'; ui.accountFilter = 'all'; ui.movementScope = 'month'; ui.month = startOfMonth(todayDate());
+  renderMovements(document.querySelector('#viewContent'));
+  const contactRows = [...document.querySelectorAll('#txList .tx-row')];
+  ok('búsqueda encuentra movimientos por contacto y muestra a quién se transfirió', contactRows.some(r => r.textContent.includes('Traspaso a Juan') && r.querySelector('.tx-meta')?.textContent.includes('Juan Pérez')), contactRows.map(r => r.textContent).join(' | '));
+  ui.search = '';
+  openTransactionDialog();
+  document.querySelector('#txTypeSeg [data-txtype="ingreso"]')?.click();
+  await sleep(20);
+  ok('ingreso oculta el campo de contacto', document.querySelector('#txContactWrap')?.hidden === true);
+  closeModal(false);
+  await sleep(20);
+
+  document.querySelector('#quickOptionsBtn')?.click();
+  await sleep(20);
+  document.querySelector('#quickOptions [data-action="open-contacts"]')?.click();
+  await sleep(30);
+  const delContactRow = [...document.querySelectorAll('#modalRoot .contact-row')].find(r => r.textContent.includes('Café Central Norte'));
+  delContactRow?.querySelector('[data-action="delete-contact"]')?.click();
+  await sleep(40);
+  ok('eliminar contacto pide confirmación', document.querySelector('#modalTitle')?.textContent === 'Eliminar contacto');
+  await submitForm();
+  await sleep(80);
+  ok('contacto eliminado y la lista sigue abierta', !state.contacts.some(c => c.id === (cafe ? cafe.id : '')) && document.querySelector('#modalTitle')?.textContent === 'Contactos' && !document.querySelector('#modalRoot').textContent.includes('Café Central Norte'), document.querySelector('#modalTitle')?.textContent);
+  closeModal(false);
+  await sleep(20);
+  if (cafeTx) state.transactions = state.transactions.filter(t => t.id !== cafeTx.id);
+  if (juanTx) state.transactions = state.transactions.filter(t => t.id !== juanTx.id);
+  renderAll();
+
+  // ---------- presupuestos ----------
+  setView('budgets');
+  renderBudgets(document.querySelector('#viewContent'));
+  ok('tarjetas de presupuesto visibles', document.querySelectorAll('#viewContent .budget-card').length === 8, document.querySelectorAll('#viewContent .budget-card').length);
+  const overCard = [...document.querySelectorAll('#viewContent .budget-card')].find(c => c.classList.contains('over'));
+  ok('se muestra una categoría excedida con barra roja', !!overCard, 'ninguna');
+  openBudgetDialog('Comida');
+  setVal('#budgetLimit', '8000');
+  await submitForm();
+  ok('presupuesto actualizado', state.budgets.find(b => b.category === 'Comida').limit === 8000, state.budgets.find(b => b.category === 'Comida')?.limit);
+  openBudgetDialog();
+  setVal('#budgetCat', 'Comida');
+  setVal('#budgetLimit', '0');
+  await submitForm();
+  ok('presupuesto con tope 0 se rechaza', !document.querySelector('#modalRoot').hidden && (document.querySelector('.form-error')?.textContent || '').length > 0);
+  document.querySelector('[data-action="close-modal"]')?.click();
+  await sleep(30);
+  const pBud = deleteBudget('Otros');
+  await sleep(40);
+  await submitForm();
+  await pBud;
+  ok('presupuesto eliminado', !state.budgets.some(b => b.category === 'Otros'));
+
+  // ---------- pagos programados ----------
+  setView('recurring');
+  ui.month = startOfMonth(todayDate());
+  renderAll();
+  ok('calendario con celdas de pago', document.querySelectorAll('#viewContent .cal-day.has').length >= 1, document.querySelectorAll('#viewContent .cal-day.has').length);
+  ok('leyenda de cuatro resúmenes', document.querySelectorAll('#viewContent .summary-tiles .tile').length === 4);
+  const anyDay = document.querySelector('#viewContent .cal-day.has');
+  anyDay?.click();
+  await sleep(40);
+  ok('al tocar un día se filtra y aparece chip', !!document.querySelector('#viewContent .chip-row') && document.querySelectorAll('#viewContent .pay-card').length >= 1, document.querySelectorAll('#viewContent .pay-card').length);
+  document.querySelector('#viewContent [data-action="clear-day"]')?.click();
+  await sleep(40);
+  ok('se puede quitar el filtro del día', !document.querySelector('#viewContent .chip-row'));
+
+  openRecurringDialog();
+  setVal('#recName', 'Spotify');
+  setVal('#recAmount', '129');
+  setVal('#recDay', '31');
+  setVal('#recAccount', 'acc-credit');
+  setVal('#recCategory', 'Ocio');
+  await submitForm();
+  const spotify = state.recurrings.find(r => r.name === 'Spotify');
+  ok('pago programado agregado', !!spotify && spotify.day === 31 && spotify.frequency === 'mensual', JSON.stringify(spotify));
+  ok('validación de pago: monto cero', await (async () => {
+    openRecurringDialog();
+    setVal('#recName', 'Malo'); setVal('#recAmount', '0'); setVal('#recAccount', 'acc-cash');
+    await submitForm();
+    const bad = !document.querySelector('#modalRoot').hidden && (document.querySelector('.form-error')?.textContent || '').length > 0;
+    document.querySelector('[data-action="close-modal"]')?.click();
+    await sleep(30);
+    return bad;
+  })());
+  if (spotify) {
+    const pRec = deleteRecurring(spotify.id);
+    await sleep(40);
+    await submitForm();
+    await pRec;
+    ok('pago programado eliminado', !state.recurrings.some(r => r.id === spotify.id));
+  }
+
+  // ---------- reportes ----------
+  ui.month = startOfMonth(todayDate());
+  setView('reports');
+  ui.reportType = 'expense';
+  renderView();
+  ok('dona de gastos con segmentos', document.querySelectorAll('#viewContent .donut-seg').length >= 2, document.querySelectorAll('#viewContent .donut-seg').length);
+  ok('leyenda con montos y porcentajes', document.querySelectorAll('#viewContent .legend-row').length >= 2 && [...document.querySelectorAll('#viewContent .legend-pct')].every(e => /%$/.test(e.textContent.trim())));
+  ok('flujo de efectivo con barras', document.querySelectorAll('#viewContent .cashflow-card svg rect').length >= 2, document.querySelectorAll('#viewContent .cashflow-card svg rect').length);
+  document.querySelector('#viewContent [data-action="report-type"][data-type="income"]')?.click();
+  await sleep(40);
+  ok('selector cambia a ingresos', ui.reportType === 'income' && document.querySelectorAll('#viewContent .donut-seg').length >= 1 && document.querySelector('#viewContent').textContent.includes('Ingresos'));
+  ui.month = addMonths(startOfMonth(todayDate()), 3);
+  renderView();
+  ok('mes sin datos muestra estado vacío en la dona', !!document.querySelector('#viewContent .empty'));
+  ui.month = startOfMonth(todayDate());
+  ui.reportType = 'expense';
+  renderView();
+
+  // ---------- moneda y privacidad ----------
+  setCurrency('USD');
+  ok('formato USD', formatMoney(12345.5) === 'US$12,345.50', formatMoney(12345.5));
+  setCurrency('EUR');
+  ok('formato EUR', formatMoney(12345.5) === '€12.345,50', formatMoney(12345.5));
+  setCurrency('MXN');
+  ok('formato MXN', formatMoney(12345.5) === '$12,345.50', formatMoney(12345.5));
+  const wasPrivacy = document.body.classList.contains('privacy');
+  togglePrivacy();
+  const privacySide = document.querySelector('#sideNetWorth');
+  const privacyCss = [...document.styleSheets[0].cssRules].map(r => r.cssText || '').join('\n');
+  ok('ojo oculta montos con asteriscos', document.body.classList.contains('privacy') !== wasPrivacy && document.querySelector('#privacyBtn').getAttribute('aria-pressed') === (!wasPrivacy ? 'true' : 'false') && privacySide.textContent === '$******' && document.querySelector('#viewContent').textContent.includes('******'), privacySide.textContent);
+  ok('montos ocultos no usan desenfoque', getComputedStyle(privacySide).filter === 'none' && !/\.privacy[^{]*\{[^}]*blur/i.test(privacyCss), getComputedStyle(privacySide).filter);
+  togglePrivacy();
+  ok('ojo vuelve a mostrar montos', document.body.classList.contains('privacy') === wasPrivacy && !privacySide.textContent.includes('******'));
+  privacyTemp(true);
+  ok('al perder el foco se muestran asteriscos temporales', document.body.classList.contains('privacy-temp') && privacySide.textContent === '$******' && document.querySelector('#viewContent').textContent.includes('******'));
+  privacyTemp(false);
+  ok('al recuperar el foco vuelven los montos', !document.body.classList.contains('privacy-temp') && !privacySide.textContent.includes('******') && !document.querySelector('#viewContent').textContent.includes('******'));
+
+  // ---------- personalización: foto de perfil, acento y privacidad en ajustes ----------
+  ok('ajustes por defecto: acento vino y sin foto', state.settings.accent === 'vino' && state.settings.profilePhoto === '');
+  const badSan = sanitizeState({ settings: { accent: '<script>', profilePhoto: 'javascript:alert(1)' } }).settings;
+  ok('sanitiza acento inválido y foto no permitida', badSan.accent === 'vino' && badSan.profilePhoto === '', JSON.stringify(badSan));
+  const pc = document.createElement('canvas'); pc.width = 64; pc.height = 40;
+  const pg = pc.getContext('2d'); pg.fillStyle = '#2b6cb0'; pg.fillRect(0, 0, 64, 40); pg.fillStyle = '#fff'; pg.fillRect(16, 10, 32, 20);
+  const blob = await new Promise(resolve => pc.toBlob(resolve, 'image/png'));
+  ok('se genera imagen de prueba', !!blob);
+  const processed = await fileToProfilePhoto(new File([blob], 'perfil.png', { type: 'image/png' }));
+  ok('foto se recorta y comprime a cuadrado pequeño', validProfilePhoto(processed) && processed.indexOf('data:image/jpeg;base64,') === 0 && processed.length < 150000, processed.slice(0, 40) + ' len=' + processed.length);
+  let rejected = false;
+  try { await fileToProfilePhoto(new File(['hola'], 'x.txt', { type: 'text/plain' })); } catch (_) { rejected = true; }
+  ok('archivo que no es imagen se rechaza', rejected);
+  state.settings.profilePhoto = processed;
+  renderAll();
+  const brandImg = document.querySelector('#brandMark img'), lockImg = document.querySelector('#lockMark img');
+  ok('foto reemplaza la K en barra lateral y bloqueo', !!brandImg && !!lockImg && brandImg.getAttribute('src') === processed && lockImg.getAttribute('src') === processed);
+  ok('la K no queda visible cuando hay foto', document.querySelector('#brandMark').textContent.trim() === '' && document.querySelector('#lockMark').textContent.trim() === '');
+  openSettingsDialog();
+  ok('ajustes muestran Perfil y Apariencia', !!document.querySelector('#profileInput') && !!document.querySelector('[data-action="pick-photo"]') && document.querySelectorAll('.accent-opt').length === 4);
+  const settingsGroupLabels = [...document.querySelectorAll('#modalRoot .settings-group-label')].map(el => el.textContent);
+  const settingsRowTitles = [...document.querySelectorAll('#modalRoot .srow-title')].map(el => el.textContent);
+  ok('ajustes agrupan Apariencia y Datos estilo MoneyWiz', settingsGroupLabels.includes('Apariencia') && settingsGroupLabels.includes('Datos') && document.querySelectorAll('#modalRoot .settings-card').length >= 4, settingsGroupLabels.join(', '));
+  ok('apartados de Apariencia y Datos están presentes', ['Tema', 'Tamaño de fuente', 'Color de acento', 'Barra de navegación', 'Parte superior de las pantallas', 'Cantidades', 'Filas de transacción', 'Campos de transacción', 'Categorías', 'Contactos y beneficiarios', 'Monedas'].every(t => settingsRowTitles.includes(t)), settingsRowTitles.join(', '));
+  ok('ajustes ofrecen 4 tamaños de fuente', document.querySelectorAll('.font-opt').length === 4 && document.querySelector('.font-opt.active')?.getAttribute('data-size') === 'md');
+  document.querySelector('.font-opt[data-size="lg"]')?.click();
+  await sleep(30);
+  ok('tamaño de fuente se aplica y persiste', state.settings.fontSize === 'lg' && document.body.getAttribute('data-font-size') === 'lg' && document.querySelector('.font-opt.active')?.getAttribute('data-size') === 'lg');
+  document.querySelector('.font-opt[data-size="md"]')?.click();
+  await sleep(30);
+  ok('tamaño de fuente vuelve a normal', state.settings.fontSize === 'md' && document.body.getAttribute('data-font-size') === 'md');
+  document.querySelector('#modalRoot [data-action="open-settings-page"][data-page="nav"]')?.click();
+  await sleep(25);
+  ok('subpágina de barra de navegación muestra las 5 pestañas', document.querySelector('#modalTitle')?.textContent === 'Ajustes' && document.querySelectorAll('#modalRoot [data-action="toggle-pref"][data-group="nav"]').length === 5 && document.querySelector('#modalRoot .settings-page-head h3')?.textContent === 'Barra de navegación');
+  document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="nav"][data-key="reports"]')?.click();
+  await sleep(25);
+  ok('ocultar pestaña quita su botón de la barra inferior', state.settings.nav.reports === false && [...document.querySelectorAll('#nav .nav-btn')].find(b => b.getAttribute('data-view') === 'reports')?.hidden === true, JSON.stringify(state.settings.nav));
+  for (const tab of ['movements', 'budgets', 'recurring']) {
+    document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="nav"][data-key="' + tab + '"]')?.click();
+    await sleep(25);
+  }
+  document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="nav"][data-key="accounts"]')?.click();
+  await sleep(25);
+  ok('no se puede ocultar la última pestaña visible', state.settings.nav.accounts === true && navPrefs().accounts === true && document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="nav"][data-key="accounts"]')?.getAttribute('aria-checked') === 'true');
+  for (const tab of ['movements', 'budgets', 'recurring', 'reports']) {
+    document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="nav"][data-key="' + tab + '"]')?.click();
+    await sleep(25);
+  }
+  ok('pestañas de navegación se restauran', Object.values(navPrefs()).every(Boolean) && [...document.querySelectorAll('#nav .nav-btn')].every(b => !b.hidden));
+  document.querySelector('#modalRoot .settings-back')?.click();
+  await sleep(25);
+  document.querySelector('#modalRoot [data-action="open-settings-page"][data-page="amounts"]')?.click();
+  await sleep(25);
+  document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="amounts"][data-key="decimals"]')?.click();
+  await sleep(25);
+  ok('desactivar decimales reformatea los importes sin decimales', state.settings.amounts.decimals === false && formatMoney(10) === '$10', formatMoney(10));
+  document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="amounts"][data-key="decimals"]')?.click();
+  await sleep(25);
+  ok('reactivar decimales vuelve a mostrar centavos', state.settings.amounts.decimals === true && formatMoney(10) === '$10.00');
+  document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="amounts"][data-key="colors"]')?.click();
+  await sleep(25);
+  ok('colores de importes se desactivan con atributo en body', state.settings.amounts.colors === false && document.body.getAttribute('data-amount-colors') === 'off');
+  document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="amounts"][data-key="colors"]')?.click();
+  await sleep(25);
+  const prefSan = sanitizeState({ settings: { fontSize: 'xl', nav: { reports: false }, amounts: { signs: false }, txRows: { group: 'day' }, txFields: { uppercase: true }, customCategories: { expense: ['Mascotas', 'Mascotas', 'Comida', ''], income: ['Becas'] } } }).settings;
+  ok('sanitiza preferencias nuevas y categorías personalizadas', prefSan.fontSize === 'xl' && prefSan.nav.reports === false && prefSan.nav.accounts === true && prefSan.amounts.signs === false && prefSan.amounts.decimals === true && prefSan.txRows.group === 'day' && prefSan.txFields.uppercase === true && prefSan.customCategories.expense.length === 1 && prefSan.customCategories.expense[0] === 'Mascotas' && prefSan.customCategories.income[0] === 'Becas', JSON.stringify(prefSan.customCategories));
+  document.querySelector('#modalRoot .settings-back')?.click();
+  await sleep(25);
+  document.querySelector('#modalRoot [data-action="open-settings-page"][data-page="categories"]')?.click();
+  await sleep(25);
+  ok('subpágina de categorías lista gastos e ingresos', document.querySelector('#modalRoot .settings-page-head h3')?.textContent === 'Categorías' && document.querySelectorAll('#modalRoot .category-row').length === expenseCategories().length + incomeCategories().length && !!document.querySelector('#newCategoryExpense') && !!document.querySelector('#newCategoryIncome'));
+  setVal('#newCategoryExpense', 'Mascotas');
+  document.querySelector('#modalRoot [data-action="add-category"][data-type="expense"]')?.click();
+  await sleep(30);
+  ok('agregar categoría personalizada la guarda y la ofrece en formularios', state.settings.customCategories.expense.includes('Mascotas') && expenseCategories().includes('Mascotas') && document.querySelector('#modalRoot').textContent.includes('Mascotas') && categoryOptions('gasto', 'Mascotas').includes('value="Mascotas"'));
+  setVal('#newCategoryExpense', 'mascotas');
+  document.querySelector('#modalRoot [data-action="add-category"][data-type="expense"]')?.click();
+  await sleep(30);
+  ok('no permite categorías duplicadas', state.settings.customCategories.expense.filter(c => c === 'Mascotas').length === 1);
+  setVal('#newCategoryIncome', 'Becas');
+  document.querySelector('#modalRoot [data-action="add-category"][data-type="income"]')?.click();
+  await sleep(30);
+  ok('agregar categoría de ingreso la ofrece en ingresos', state.settings.customCategories.income.includes('Becas') && incomeCategories().includes('Becas') && categoryOptions('ingreso', 'Becas').includes('value="Becas"'));
+  document.querySelector('#modalRoot [data-action="delete-category"][data-type="expense"][data-name="Mascotas"]')?.click();
+  await sleep(30);
+  ok('eliminar categoría personalizada la quita de las listas', !state.settings.customCategories.expense.includes('Mascotas') && !expenseCategories().includes('Mascotas'));
+  document.querySelector('#modalRoot [data-action="delete-category"][data-type="income"][data-name="Becas"]')?.click();
+  await sleep(30);
+  ok('categoría de ingreso eliminada', !state.settings.customCategories.income.includes('Becas'));
+  document.querySelector('#modalRoot .settings-back')?.click();
+  await sleep(25);
+  ok('volver desde subpágina regresa a Apariencia y Datos', document.querySelector('#modalTitle')?.textContent === 'Ajustes' && document.querySelectorAll('#modalRoot .theme-opt').length === 3 && document.querySelectorAll('#modalRoot .accent-opt').length === 4);
+  document.querySelector('#modalRoot [data-action="open-settings-page"][data-page="txfields"]')?.click();
+  await sleep(25);
+  document.querySelector('#modalRoot [data-action="toggle-pref"][data-group="txFields"][data-key="contact"]')?.click();
+  await sleep(25);
+  ok('desactivar campo de contacto se refleja en preferencias', state.settings.txFields.contact === false);
+  closeModal(false);
+  await sleep(20);
+  openTransactionDialog();
+  await sleep(20);
+  ok('diálogo de movimiento oculta el campo de contacto si está desactivado', document.querySelector('#txContactWrap')?.hidden === true);
+  closeModal(false);
+  await sleep(20);
+  togglePref('txFields', 'contact');
+  openSettingsDialog('main');
+  await sleep(25);
+  ok('ajustes vuelven a la página principal con contacto restaurado', !!document.querySelector('#profileInput') && state.settings.txFields.contact === true);
+  ok('vista previa de perfil con foto y botón quitar', !!document.querySelector('#avatarPreview img') && !document.querySelector('#profileRemoveBtn').hidden);
+  document.querySelector('[data-action="set-accent"][data-accent-choice="oceano"]').click();
+  await sleep(30);
+  ok('cambio de acento aplicado al documento', state.settings.accent === 'oceano' && document.body.getAttribute('data-accent') === 'oceano' && document.querySelector('.accent-opt.active')?.getAttribute('data-accent-choice') === 'oceano');
+  const accentColor = getComputedStyle(document.body).getPropertyValue('--accent').trim();
+  ok('variable CSS de acento actualizada', accentColor === '#2b6cb0', accentColor);
+  const privacyPrev = document.querySelector('#currencyPreview');
+  document.querySelector('[data-action="toggle-setting"][data-key="hideAmounts"]').click();
+  await sleep(40);
+  ok('interruptor de privacidad en ajustes oculta con asteriscos', state.settings.hideAmounts && document.querySelector('#sideNetWorth').textContent === '$******' && privacyPrev.textContent.includes('******'), privacyPrev.textContent);
+  document.querySelector('[data-action="toggle-setting"][data-key="hideAmounts"]').click();
+  await sleep(40);
+  ok('interruptor de privacidad vuelve a mostrar montos', !state.settings.hideAmounts && !document.querySelector('#sideNetWorth').textContent.includes('******') && !document.querySelector('#currencyPreview').textContent.includes('******'));
+  document.querySelector('[data-action="remove-photo"]').click();
+  await sleep(40);
+  ok('quitar foto restaura la K', !document.querySelector('#brandMark img') && document.querySelector('#brandMark').textContent.trim() === 'K' && !document.querySelector('#avatarPreview img') && document.querySelector('#profileRemoveBtn').hidden && state.settings.profilePhoto === '');
+  closeModal(false);
+  await sleep(30);
+  setAccent('vino');
+  ok('acento vuelve a vino', document.body.getAttribute('data-accent') === 'vino' && state.settings.accent === 'vino');
+
+  // ---------- tema claro / oscuro / automático ----------
+  ok('tema por defecto claro', state.settings.theme === 'light' && document.body.getAttribute('data-theme') === 'light');
+  const badTheme = sanitizeState({ settings: { theme: 'neon' } }).settings;
+  ok('sanitiza tema inválido a claro', badTheme.theme === 'light', JSON.stringify(badTheme));
+  const badAccSan = sanitizeState({ accounts: [{ id: 'x', name: 'X', type: 'credito', initial: 0, color: 'nope', limit: 1200.5 }] }).accounts[0];
+  ok('sanitiza color de cuenta inválido y conserva límite', badAccSan.color === '' && closeEnough(badAccSan.limit, 1200.5) && badAccSan.limit === 1200.5, JSON.stringify(badAccSan));
+  openSettingsDialog();
+  ok('ajustes muestran selector de tema con 3 opciones', document.querySelectorAll('.theme-opt').length === 3 && document.querySelectorAll('.theme-opt.active').length === 1 && document.querySelector('.theme-opt.active').getAttribute('data-theme-choice') === 'light');
+  ok('ajustes enlazan los tres documentos legales y muestran la aceptación', document.querySelectorAll('#modalRoot [data-action="open-legal"]').length === 3 && /Aceptados/.test(document.querySelector('#modalRoot .modal-body').textContent), document.querySelector('#modalRoot .modal-body').textContent.slice(0, 80));
+  document.querySelector('#modalRoot [data-action="open-legal"][data-doc="eula"]').click();
+  await sleep(40);
+  ok('documento legal se abre desde ajustes', !document.querySelector('#modalRoot').hidden && document.querySelector('#modalTitle').textContent.includes('EULA') && document.querySelector('#modalRoot .legal-modal-content').textContent.includes('Licencia otorgada'));
+  closeModal(true);
+  await sleep(220);
+  ok('al cerrar el documento legal se vuelve a ajustes', !document.querySelector('#modalRoot').hidden && document.querySelector('#modalTitle').textContent === 'Ajustes' && document.querySelectorAll('.theme-opt').length === 3);
+  document.querySelector('[data-action="set-theme"][data-theme-choice="dark"]').click();
+  await sleep(40);
+  ok('modo oscuro se aplica al documento', state.settings.theme === 'dark' && document.body.getAttribute('data-theme') === 'dark' && document.querySelector('.theme-opt.active')?.getAttribute('data-theme-choice') === 'dark');
+  ok('variables CSS cambian en modo oscuro', getComputedStyle(document.body).getPropertyValue('--bg').trim() === '#111015' && getComputedStyle(document.body).getPropertyValue('--panel').trim() === '#1b1a21');
+  ok('fondo oscuro calculado', getComputedStyle(document.body).backgroundColor === 'rgb(17, 16, 21)', getComputedStyle(document.body).backgroundColor);
+  document.querySelector('[data-action="set-theme"][data-theme-choice="auto"]').click();
+  await sleep(40);
+  const sysDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  ok('tema automático sigue al sistema', state.settings.theme === 'auto' && document.body.getAttribute('data-theme') === (sysDark ? 'dark' : 'light'), state.settings.theme + ' / ' + document.body.getAttribute('data-theme'));
+  document.querySelector('[data-action="set-theme"][data-theme-choice="light"]').click();
+  await sleep(40);
+  ok('vuelve al tema claro', state.settings.theme === 'light' && document.body.getAttribute('data-theme') === 'light' && getComputedStyle(document.body).getPropertyValue('--bg').trim() === '#f2f2f7');
+  closeModal(false);
+  await sleep(30);
+
+  // ---------- navegación por mes ----------
+  ui.month = startOfMonth(todayDate());
+  const baseMonth = monthKey(ui.month);
+  shiftMonth(-1);
+  ok('mes anterior', monthKey(ui.month) !== baseMonth);
+  goCurrentMonth();
+  ok('botón Hoy vuelve al mes actual', monthKey(ui.month) === monthKey(startOfMonth(todayDate())));
+
+  // ---------- PIN y bloqueo ----------
+  ok('Web Crypto disponible en este entorno', !!(window.crypto && window.crypto.subtle));
+  const rec = await createPinRecord('1234');
+  ok('PIN se guarda como hash con sal', rec.verifier !== '1234' && rec.salt.length > 0 && rec.verifier.length > 10 && rec.algo !== undefined, JSON.stringify(rec));
+  ok('PIN correcto verifica', await verifyPinRecord('1234', rec));
+  ok('PIN incorrecto no verifica', !(await verifyPinRecord('1235', rec)));
+
+  const t0 = performance.now();
+  const testRec = await createPinRecord('9876');
+  ok('derivación de PIN funciona', await verifyPinRecord('9876', testRec), Math.round(performance.now() - t0) + 'ms');
+
+  openPinDialog('set');
+  setVal('#pinNew', '2468');
+  setVal('#pinConfirm', '2468');
+  await submitForm(1100);
+  ok('bloqueo con PIN activado', securityEnabled() && !!state.settings.security.salt && !!state.settings.security.verifier);
+  closeModal(false);
+  await sleep(200);
+  closeModal(false);
+  lockApp(false);
+  ok('bloquear oculta la app y muestra pantalla de bloqueo', ui.locked && !document.querySelector('#lockScreen').hidden && document.body.classList.contains('is-locked'));
+  ok('bloquear cierra diálogos abiertos', document.querySelector('#modalRoot').hidden);
+  setVal('#unlockPin', '0000');
+  document.querySelector('#unlockForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(350);
+  ok('PIN incorrecto mantiene bloqueada la app', ui.locked && /incorrecto/i.test(document.querySelector('#unlockError').textContent), document.querySelector('#unlockError').textContent);
+  setVal('#unlockPin', '2468');
+  document.querySelector('#unlockForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await sleep(500);
+  ok('PIN correcto desbloquea', !ui.locked && document.querySelector('#lockScreen').hidden && !document.body.classList.contains('is-locked'));
+
+  openPinDialog('disable');
+  setVal('#pinCurrent', '2468');
+  await submitForm(700);
+  closeModal(false);
+  closeModal(false);
+  ok('bloqueo con PIN desactivado', !securityEnabled() && !state.settings.security.salt && !state.settings.security.verifier);
+
+  // deja los datos limpios para la prueba de persistencia
+  state.accounts = state.accounts.filter(a => a.id !== 'test-savings');
+  // (los movimientos de prueba ya se eliminaron; la transferencia de prueba queda enlazada a test-savings)
+  state.transactions = state.transactions.filter(t => t.accountId !== 'test-savings' && t.toAccountId !== 'test-savings');
+  renderAll();
+} catch (err) {
+  out.push({ name: 'EXCEPCIÓN EN LAS PRUEBAS', pass: false, extra: String(err && err.stack ? err.stack : err) });
+}
+
+const failed = out.filter(t => !t.pass);
+return JSON.stringify({ total: out.length, passed: out.length - failed.length, failed: failed.map(f => f.name + ' :: ' + f.extra), all: out.map(t => (t.pass ? 'OK ' : 'FAIL ') + t.name) });

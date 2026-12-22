@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-build-test:
+    name: Lint · Build · Tests (macOS)
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify signature
+        run: codesign --verify --deep --strict build/Kubo.app
+
+      - name: Functional tests (230)
+        run: npm test
+
+      - name: Package DMG (smoke test)
+        run: npm run package:dmg
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kubo-macOS-${{ github.sha }}
+          path: |
+            dist/Kubo-*.dmg
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🔒 Reportar una vulnerabilidad de seguridad
+    url: https://github.com/Crisswl/kubo/security/advisories/new
+    about: No publiques detalles de seguridad en un issue público. Usa GitHub Security Advisories o consulta SECURITY.md.
+  - name: 📄 Política de privacidad y términos
+    url: https://github.com/Crisswl/kubo/blob/main/PRIVACY.md
+    about: Consulta cómo funciona Kubo sin conexión y sin recopilar datos personales.
