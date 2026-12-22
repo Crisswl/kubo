@@ -27,7 +27,7 @@ Primera versión pública de Kubo.
 - Documentos legales del repositorio: `LICENSE` (MIT), `PRIVACY.md`, `TERMS.md` y `THIRD_PARTY_NOTICES.md`.
 - Plantillas de GitHub en `.github/`: reporte de bug, propuesta de funcionalidad, configuración de issues y plantilla de Pull Request.
 - Flujos de GitHub Actions: `ci.yml` (lint, compilación, firma, 230 pruebas y empaquetado DMG en cada push/PR) y `release.yml` (publicación de DMG y `SHA256SUMS.txt` al crear un tag `v*`).
-- Scripts `scripts/lint.sh`, `scripts/run-tests.sh` y `scripts/make-dmg.sh`, además de `package.json` solo con metadatos y scripts de conveniencia (sin dependencias npm).
+- Scripts `scripts/lint.sh`, `scripts/run-tests.sh`, `scripts/make-dmg.sh` y `scripts/install.sh` (instalación desde la terminal con verificación SHA-256), además de `package.json` solo con metadatos y scripts de conveniencia (sin dependencias npm).
 - `CHANGELOG.md`, `.gitignore` ampliado (artefactos, entorno, logs, certificados y llaves privadas) y carpeta `docs/screenshots/` con guía de capturas.
 
 ### Cambiado

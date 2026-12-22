@@ -95,6 +95,49 @@ Para abrirla:
    open /Applications/Kubo.app
    ```
 
+### Instalación desde la terminal (macOS)
+
+Si prefieres no descargar el DMG a mano, el repositorio incluye `scripts/install.sh`, que descarga la última Release oficial, **verifica el SHA-256** contra `SHA256SUMS.txt`, copia `Kubo.app` a `/Applications` (o `~/Applications` si no hay permisos), elimina la cuarentena de Gatekeeper y comprueba la firma. Requiere que Kubo esté cerrado.
+
+Opción recomendada (descargar el script, revisarlo y ejecutarlo):
+
+```bash
+curl -fsSL -o /tmp/kubo-install.sh https://raw.githubusercontent.com/Crisswl/kubo/main/scripts/install.sh
+less /tmp/kubo-install.sh
+bash /tmp/kubo-install.sh
+```
+
+Opción rápida (última versión directamente):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Crisswl/kubo/main/scripts/install.sh | bash
+```
+
+Opciones disponibles:
+
+```bash
+bash /tmp/kubo-install.sh 1.0.0                 # instalar una versión concreta
+bash /tmp/kubo-install.sh --version 1.0.0       # equivalente
+bash /tmp/kubo-install.sh --dir ~/Applications   # otra carpeta de destino
+bash /tmp/kubo-install.sh --help
+```
+
+También puedes hacerlo todo a mano con `curl` y `hdiutil`:
+
+```bash
+VER=1.0.0
+curl -fL -o /tmp/Kubo-$VER.dmg https://github.com/Crisswl/kubo/releases/download/v$VER/Kubo-$VER.dmg
+curl -fL -o /tmp/SHA256SUMS.txt https://github.com/Crisswl/kubo/releases/download/v$VER/SHA256SUMS.txt
+(cd /tmp && shasum -a 256 -c SHA256SUMS.txt)
+hdiutil attach /tmp/Kubo-$VER.dmg
+cp -R "/Volumes/Kubo $VER/Kubo.app" /Applications/
+hdiutil detach "/Volumes/Kubo $VER"
+xattr -dr com.apple.quarantine /Applications/Kubo.app
+open /Applications/Kubo.app
+```
+
+> Todavía no hay una fórmula de Homebrew; si se añade en el futuro, se documentará aquí.
+
 ### Nota sobre Windows y SmartScreen
 
 Kubo **no tiene versión para Windows**: es una app nativa de macOS. Si en el futuro se publicara una build para Windows, la guía de instalación deberá indicar que, sin certificado de firma de código, Windows SmartScreen mostrará *«Windows protegió tu PC»* y que el usuario deberá pulsar **Más información → Ejecutar de todos modos** tras verificar el hash SHA-256 del instalador.
@@ -163,6 +206,7 @@ Kubo guarda sus datos en `~/Library/Application Support/Kubo/` (`data.enc` y `.k
 | `tests/logic.js` | Suite funcional de 230 pruebas. |
 | `build.sh` | Compilación y firma ad hoc. |
 | `scripts/make-dmg.sh` | Empaquetado `.dmg` y generación de `SHA256SUMS.txt`. |
+| `scripts/install.sh` | Instalador para terminal: descarga la Release, verifica el SHA-256 e instala `Kubo.app`. |
 | `scripts/lint.sh`, `scripts/run-tests.sh` | Validación y pruebas para uso local y CI. |
 | `Info.plist` | Identificador `com.crvz.kubo`, versión, requisitos y ATS restrictivo. |
 | `makeicon.swift` | Generación del icono de la app (`AppIcon.icns`). |
