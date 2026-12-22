@@ -15,21 +15,28 @@ Kubo es una aplicación **gratuita y de código abierto** para llevar tus finanz
 
 ## Capturas
 
-> Coloca las capturas reales en `docs/screenshots/` con estos nombres (puedes ocultar los montos reales con el botón de privacidad antes de capturar).
+### Cuentas y resumen
+![Panel de cuentas de Kubo con gráfica de evolución y tarjetas de resumen](docs/screenshots/cuentas.webp)
 
-| Vista | Archivo esperado |
-|---|---|
-| Panel principal (tema oscuro) | `docs/screenshots/main-dark.png` |
-| Panel principal (tema claro) | `docs/screenshots/main-light.png` |
-| Cuentas, gráfica y movimientos | `docs/screenshots/accounts.png` |
-| Ajustes estilo MoneyWiz (Apariencia y Datos) | `docs/screenshots/settings.png` |
-| Demostración de privacidad y bloqueo (GIF) | `docs/screenshots/privacy.gif` |
+### Movimientos
+![Lista de movimientos de Kubo agrupada por mes](docs/screenshots/movimientos.webp)
 
-```markdown
-![Panel principal de Kubo](docs/screenshots/main-dark.png)
-![Ajustes de Kubo](docs/screenshots/settings.png)
-![Privacidad en Kubo](docs/screenshots/privacy.gif)
-```
+### Presupuestos
+![Presupuestos mensuales por categoría con barras de progreso](docs/screenshots/presupuestos.webp)
+
+### Pagos programados
+![Calendario de pagos programados con vencimientos pendientes y pagados](docs/screenshots/pagos-programados.webp)
+
+### Reportes
+![Reportes de gastos por categoría con dona y flujo de efectivo](docs/screenshots/reportes.webp)
+
+### Ajustes · Apariencia
+![Ajustes de Kubo: tema, tamaño de fuente, color de acento y filas de configuración](docs/screenshots/ajustes-apariencia.webp)
+
+### Ajustes · Datos, perfil y privacidad
+![Ajustes de Kubo: monedas, almacenamiento, perfil y privacidad](docs/screenshots/ajustes-datos.webp)
+
+> Las capturas usan los datos de ejemplo que crea la app y se muestran en formato WebP optimizado (1800 px de ancho).
 
 ---
 

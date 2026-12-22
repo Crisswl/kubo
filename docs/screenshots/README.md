@@ -1,18 +1,19 @@
-# Capturas y GIFs
+# Capturas
 
-Guarda aquí las capturas usadas en el `README.md` raíz. Nombres esperados:
+Capturas reales de Kubo usadas en el `README.md` raíz (datos de ejemplo, formato WebP optimizado a 1800 px de ancho):
 
-| Archivo | Contenido sugerido |
+| Archivo | Contenido |
 |---|---|
-| `main-dark.png` | Panel principal en tema oscuro con la gráfica y tarjetas de resumen. |
-| `main-light.png` | La misma vista en tema claro. |
-| `accounts.png` | Cuentas agrupadas, gráfica y lista de movimientos. |
-| `settings.png` | Ajustes → Apariencia y Datos (estilo MoneyWiz). |
-| `privacy.gif` | Secuencia breve: ocultar montos, ojo de grupo y bloqueo con PIN. |
+| `cuentas.webp` | Panel de cuentas «Todas las cuentas», gráfica de evolución y tarjetas de resumen. |
+| `movimientos.webp` | Lista de movimientos del mes con búsqueda, filtros y totales. |
+| `presupuestos.webp` | Presupuestos por categoría con progreso y disponible. |
+| `pagos-programados.webp` | Calendario de pagos programados y vencimientos. |
+| `reportes.webp` | Dona de gastos por categoría y flujo de efectivo. |
+| `ajustes-apariencia.webp` | Ajustes → Apariencia: tema, tamaño de fuente, color de acento y subpáginas. |
+| `ajustes-datos.webp` | Ajustes → Datos, Perfil y Privacidad. |
 
-Recomendaciones:
+Recomendaciones para futuras capturas:
 
 - Usa datos de ejemplo o activa «Ocultar montos» antes de capturar; no publiques datos financieros reales.
-- Formato PNG para capturas estáticas y GIF o WebP animado para la demostración.
-- Ancho recomendado: 1200–1600 px para Retina.
-- Comprime las imágenes antes de hacer commit para mantener el repositorio ligero.
+- Formato WebP o PNG; evita archivos de varios MB sin comprimir.
+- Antes de reemplazar una captura, compruébala en tema claro y oscuro.
