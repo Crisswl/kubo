@@ -377,7 +377,7 @@ function formatMoney(n) {
   const value = Number(n);
   if (!Number.isFinite(value)) return '—';
   const c = getCurrency();
-  if (privacyActive()) return (value < 0 ? '−' : '') + c.symbol + MONEY_MASK;
+  if (privacyActive()) return c.symbol + MONEY_MASK;
   const abs = Math.abs(value);
   const decimals = prefOn('amounts', 'decimals', true);
   let body;
@@ -388,7 +388,7 @@ function formatMoney(n) {
 function maskMoney(n) {
   const value = Number(n);
   if (!Number.isFinite(value)) return '—';
-  return (value < 0 ? '−' : '') + getCurrency().symbol + MONEY_MASK;
+  return getCurrency().symbol + MONEY_MASK;
 }
 function isBalanceHidden(scope, key) {
   const hb = state && state.settings && state.settings.hiddenBalances;
@@ -429,7 +429,7 @@ function toggleBalancePrivacy(scope, key) {
 function formatCompact(n) {
   const v = Number(n) || 0;
   const c = getCurrency();
-  if (privacyActive()) return (v < 0 ? '−' : '') + c.symbol + COMPACT_MASK;
+  if (privacyActive()) return c.symbol + COMPACT_MASK;
   const abs = Math.abs(v);
   let s;
   if (abs >= 1000000) s = (abs / 1000000).toFixed(abs >= 10000000 ? 0 : 1) + 'M';

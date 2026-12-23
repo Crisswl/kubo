@@ -530,6 +530,11 @@ try {
   const creditRowBalance = document.querySelector('#sideAccounts .side-account[data-id="acc-credit"] .side-acc-balance');
   ok('ojo de cuenta oculta solo el saldo de esa cuenta', bankRowBalance?.textContent === maskMoney(accountBalance('acc-bank')) && creditRowBalance?.textContent === formatMoney(accountBalance('acc-credit')) && !state.settings.hideAmounts, bankRowBalance?.textContent + ' / ' + creditRowBalance?.textContent);
   ok('ojo de cuenta marca aria-pressed y no cambia la cuenta seleccionada', document.querySelector('#sideAccounts [data-action="toggle-balance-privacy"][data-scope="account"][data-key="acc-bank"]')?.getAttribute('aria-pressed') === 'true' && ui.selectedAccount === 'all');
+  document.querySelector('#sideAccounts [data-action="toggle-balance-privacy"][data-scope="account"][data-key="acc-credit"]')?.click();
+  await sleep(20);
+  const creditHiddenRow = document.querySelector('#sideAccounts .side-account[data-id="acc-credit"] .side-acc-balance');
+  const creditHiddenColor = creditHiddenRow ? getComputedStyle(creditHiddenRow).color : '';
+  ok('ojo de cuenta en saldo negativo oculta el signo y el color de negativo', accountBalance('acc-credit') < 0 && creditHiddenRow?.textContent === '$******' && creditHiddenRow.classList.contains('masked') && !creditHiddenRow.classList.contains('negative') && creditHiddenColor !== 'rgb(255, 158, 168)', creditHiddenRow?.textContent + ' / ' + creditHiddenColor);
   document.querySelector('#privacyBtn')?.click();
   await sleep(30);
   ok('ojo global sigue ocultando todos los montos aunque haya ojos locales', state.settings.hideAmounts && document.querySelector('#sideNetWorth')?.textContent === maskMoney(totalNetWorth()) && [...document.querySelectorAll('#sideAccounts .side-acc-balance')].every(el => el.textContent.includes('******')) && [...document.querySelectorAll('#sideAccounts .side-group-total')].every(el => el.textContent.includes('******')));
@@ -866,6 +871,32 @@ try {
   privacyTemp(false);
   ok('al recuperar el foco vuelven los montos', !document.body.classList.contains('privacy-temp') && !privacySide.textContent.includes('******') && !document.querySelector('#viewContent').textContent.includes('******'));
 
+  // ---------- montos ocultos: siempre positivos y del mismo color ----------
+  const prevPrivSign = state.settings.hideAmounts;
+  const prevViewSign = ui.view;
+  const prevSelectedSign = ui.selectedAccount;
+  if (!state.settings.hideAmounts) togglePrivacy();
+  const hiddenForms = [formatMoney(-1234.5), formatMoney(1234.5), maskMoney(-1234.5), maskMoney(1234.5), formatCompact(-1234.5), formatCompact(1234.5)].join('|');
+  ok('montos ocultos siempre son positivos y con el mismo formato', hiddenForms === '$******|$******|$******|$******|$***|$***' && formatMoney(-1) === '$******' && !formatMoney(-1).includes('−'), hiddenForms);
+  ui.selectedAccount = 'acc-credit';
+  setView('accounts');
+  const summaryValues = [...document.querySelectorAll('#viewContent .sc-value')];
+  const summaryColors = new Set(summaryValues.map(el => getComputedStyle(el).color));
+  ok('tarjetas de resumen ocultan importes sin signos ni colores de negativo', summaryValues.length === 5 && summaryValues.every(el => el.textContent === '$******') && summaryColors.size === 1, summaryValues.map(el => el.textContent + ':' + getComputedStyle(el).color).join(' | '));
+  const txHiddenAmounts = [...document.querySelectorAll('#viewContent .detail-tx-list .tx-amount')];
+  ok('movimientos ocultos no muestran signos ni colores distintos', txHiddenAmounts.length >= 1 && txHiddenAmounts.every(el => el.textContent === '$******') && new Set(txHiddenAmounts.map(el => getComputedStyle(el).color)).size === 1, txHiddenAmounts.map(el => el.textContent + ':' + getComputedStyle(el).color).join(' | '));
+  const hiddenChange = changeBadgeHTML({ delta: -1234.5, pct: -12.3 }, '1M');
+  ok('variación oculta no muestra flechas, signos ni color de negativo', !/[▲▼−+]/.test(hiddenChange) && hiddenChange.includes('$******') && hiddenChange.includes('***%'), hiddenChange);
+  const detailBalanceHidden = document.querySelector('#viewContent .detail-balance');
+  const detailChangeHidden = document.querySelector('#viewContent .detail-change');
+  ok('saldo y variación ocultos del detalle comparten color', detailBalanceHidden?.textContent === '$******' && !!detailChangeHidden && !/[▲▼−+]/.test(detailChangeHidden.textContent) && getComputedStyle(detailBalanceHidden).color === getComputedStyle(detailChangeHidden).color, (detailBalanceHidden?.textContent || '') + ' / ' + (detailChangeHidden?.textContent || '') + ' / ' + (detailBalanceHidden ? getComputedStyle(detailBalanceHidden).color : '') + ' vs ' + (detailChangeHidden ? getComputedStyle(detailChangeHidden).color : ''));
+  const sideHiddenValues = [document.querySelector('#sideNetWorth'), ...document.querySelectorAll('#sideMetrics .sm-value'), ...document.querySelectorAll('#sideAccounts .side-acc-balance'), ...document.querySelectorAll('#sideAccounts .side-group-total')].filter(Boolean);
+  const sideHiddenColors = new Set(sideHiddenValues.map(el => getComputedStyle(el).color));
+  ok('valores ocultos de la barra lateral son positivos y del mismo color', sideHiddenValues.length >= 8 && sideHiddenValues.every(el => el.textContent === '$******') && sideHiddenColors.size === 1, sideHiddenValues.length + ' :: ' + [...sideHiddenColors].join(' | ') + ' :: ' + sideHiddenValues.map(el => el.textContent).join(','));
+  if (!prevPrivSign) togglePrivacy();
+  ui.selectedAccount = prevSelectedSign;
+  setView(prevViewSign);
+
   // ---------- personalización: foto de perfil, acento y privacidad en ajustes ----------
   ok('ajustes por defecto: acento vino y sin foto', state.settings.accent === 'vino' && state.settings.profilePhoto === '');
   const badSan = sanitizeState({ settings: { accent: '<script>', profilePhoto: 'javascript:alert(1)' } }).settings;
@@ -1024,8 +1055,20 @@ try {
   document.querySelector('[data-action="set-theme"][data-theme-choice="light"]').click();
   await sleep(40);
   ok('vuelve al tema claro', state.settings.theme === 'light' && document.body.getAttribute('data-theme') === 'light' && getComputedStyle(document.body).getPropertyValue('--bg').trim() === '#f2f2f7');
-  closeModal(false);
-  await sleep(30);
+  openSettingsDialog('main');
+  const settingsOverlay = document.querySelector('#modalRoot');
+  settingsOverlay.click();
+  const stayedAfterOne = !settingsOverlay.hidden && document.querySelector('#modalTitle')?.textContent === 'Ajustes';
+  document.querySelector('#modalRoot .modal').click();
+  settingsOverlay.click();
+  const stayedAfterReset = !settingsOverlay.hidden;
+  settingsOverlay.click();
+  ok('ajustes requieren dos clics fuera para salir', stayedAfterOne && stayedAfterReset && settingsOverlay.hidden, stayedAfterOne + ' / ' + stayedAfterReset + ' / ' + settingsOverlay.hidden);
+  openAccountDialog();
+  const accountOverlay = document.querySelector('#modalRoot');
+  accountOverlay.click();
+  ok('otros diálogos se cierran con un clic fuera', accountOverlay.hidden);
+  await sleep(20);
 
   // ---------- navegación por mes ----------
   ui.month = startOfMonth(todayDate());

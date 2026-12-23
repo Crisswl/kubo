@@ -49,7 +49,12 @@ function openModal(opts) {
     '<button type="submit" class="btn ' + (danger ? 'danger' : 'primary') + '">' + escapeHTML(submitLabel) + '</button>' +
     '</div></form></div>';
   root.hidden = false;
-  modalState = { onSubmit: typeof opts.onSubmit === 'function' ? opts.onSubmit : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null };
+  modalState = {
+    onSubmit: typeof opts.onSubmit === 'function' ? opts.onSubmit : null,
+    onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null,
+    outsideClicks: Math.max(1, Math.round(Number(opts.outsideClicks) || 1)),
+    outsideCount: 0
+  };
   const form = $('#modalForm');
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -68,7 +73,14 @@ function openModal(opts) {
       if (btn) btn.disabled = false;
     }
   });
-  root.onclick = ev => { if (ev.target === root) closeModal(true); };
+  root.onclick = ev => {
+    if (!modalState) return;
+    if (ev.target !== root) { modalState.outsideCount = 0; return; }
+    if (modalState.outsideClicks <= 1) { closeModal(true); return; }
+    modalState.outsideCount += 1;
+    if (modalState.outsideCount >= modalState.outsideClicks) { closeModal(true); return; }
+    showToast('Haz clic fuera otra vez para cerrar Ajustes');
+  };
   if (autoFocus) {
     setTimeout(() => {
       const first = form.querySelector('input:not([type="hidden"]):not([type="file"]):not([readonly]), select, textarea');
@@ -319,7 +331,7 @@ function sideAccountRowHTML(a) {
     '<button type="button" class="side-account' + (active ? ' active' : '') + '" data-action="select-account" data-id="' + escapeHTML(a.id) + '"' + (active ? ' aria-current="true"' : '') + '>' +
     '<span class="side-acc-icon">' + accountLogoHTML(a, 'sm', info.icon) + '</span>' +
     '<span class="side-acc-main"><strong>' + escapeHTML(a.name) + '</strong><small>' + escapeHTML(info.label) + '</small></span>' +
-    '<span class="side-acc-balance money' + (bal < 0 ? ' negative' : '') + (hidden ? ' masked' : '') + '">' + escapeHTML(shown) + '</span>' +
+    '<span class="side-acc-balance money' + (!hidden && bal < 0 ? ' negative' : '') + (hidden ? ' masked' : '') + '">' + escapeHTML(shown) + '</span>' +
     '</button>' +
     balanceEyeHTML('account', a.id, a.name, hidden) +
     '</div>';

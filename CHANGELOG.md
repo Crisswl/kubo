@@ -13,12 +13,17 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 - Las fechas de corte y pago de cada tarjeta se repiten cada mes en el calendario de Pagos programados (ámbar para corte, azul para pago de tarjeta), con acceso directo para editar la tarjeta y resumen de próximas fechas en el detalle de la cuenta.
 - Imagen o icono del banco en tarjetas de crédito y cuentas de tipo banco (débito): permite subir una imagen propia (JPG, PNG, WebP o GIF) o indicar la URL del banco para descargar el icono de su sitio web (con respaldo de monograma de iniciales si no hay conexión o el sitio no ofrece icono). La descarga es opcional, directa al dominio indicado por HTTPS y con sesión efímera; es la única conexión a internet de la app. Se muestra en el detalle de la cuenta y en la barra lateral.
 - La personalización del banco (URL, icono o imagen) aparece al final del formulario de la cuenta, después del límite y las fechas de la tarjeta.
-- Pruebas funcionales para captura, edición, sanitización, validación y visualización en calendario de las fechas de tarjeta, y para imagen/URL del banco, descarga simulada del icono del sitio y prioridad de la imagen propia (277 en total).
+- Pruebas funcionales para captura, edición, sanitización, validación y visualización en calendario de las fechas de tarjeta, para imagen/URL del banco, descarga simulada del icono del sitio y prioridad de la imagen propia, para montos ocultos siempre positivos y del mismo color, y para el cierre de Ajustes con dos clics fuera (286 en total).
 - Documentos legales actualizados a la versión 1.2 (23 de diciembre de 2026) para reflejar la descarga opcional del icono del banco; la app solicita una nueva aceptación.
 
 ### Cambiado
 
 - El botón «Agregar cuenta» aparece solo en el apartado «Todas las cuentas» y en el estado vacío inicial; el detalle de cada cuenta individual conserva únicamente las acciones de editar y eliminar.
+- El diálogo de Ajustes ahora se cierra con dos clics fuera (el primero muestra un aviso) para evitar salir del apartado por accidente; el resto de diálogos conserva el cierre con un solo clic.
+
+### Corregido
+
+- Al ocultar montos, los valores negativos ya no muestran el signo menos ni colores rojos o verdes: todos los importes ocultos se ven siempre positivos y con un mismo color, incluidos saldos, movimientos, tarjetas de resumen, presupuestos, variaciones, gráfica y barra lateral. Los ojos por cuenta y por grupo también ocultan el signo y el color de los saldos negativos.
 
 ## [1.0.0] - 2026-12-21
 

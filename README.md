@@ -49,8 +49,8 @@ Kubo es una aplicación **gratuita y de código abierto** para llevar tus finanz
 - **Movimientos:** gastos, ingresos y transferencias con categorías, contactos/beneficiarios, notas, fechas, búsqueda, filtros y agrupación por mes o por día.
 - **Gráfica y panel:** evolución del saldo, tarjetas de resumen, selector de periodo y pestañas Resumen/Movimientos.
 - **Presupuestos, pagos programados e informes:** límites mensuales por categoría, suscripciones y pagos mensuales/anuales, y reportes por categoría.
-- **Privacidad en pantalla:** ocultar todos los montos, ojo por grupo (oculta el total del grupo y todas sus cuentas) y ojo por cuenta.
-- **Ajustes estilo MoneyWiz:** tema claro/oscuro, tamaño de fuente, color de acento, barra de navegación configurable, parte superior, cantidades, filas y campos de transacción, categorías personalizadas, monedas, contactos, almacenamiento y borrado de datos.
+- **Privacidad en pantalla:** ocultar todos los montos, ojo por grupo (oculta el total del grupo y todas sus cuentas) y ojo por cuenta. Todos los importes ocultos se muestran siempre positivos (sin signo menos) y con un mismo color, sin revelar si un saldo es negativo o si un movimiento es gasto o ingreso.
+- **Ajustes estilo MoneyWiz:** tema claro/oscuro, tamaño de fuente, color de acento, barra de navegación configurable, parte superior, cantidades, filas y campos de transacción, categorías personalizadas, monedas, contactos, almacenamiento y borrado de datos. El diálogo de Ajustes requiere dos clics fuera para cerrarse y evitar salidas accidentales.
 - **Aceptación legal en el primer arranque:** Términos y condiciones, Aviso de privacidad y EULA, consultables después desde Ajustes.
 - **Accesibilidad:** foco visible, etiquetas `aria-*`, navegación con teclado, soporte para `prefers-reduced-motion` y contraste en tema claro/oscuro.
 
@@ -177,7 +177,7 @@ Scripts de conveniencia (no requieren `npm install`):
 ```bash
 npm run lint          # valida Info.plist, package.json y la sintaxis de JS y pruebas
 npm run build         # equivale a ./build.sh
-npm test              # ejecuta la suite funcional de 277 pruebas en un directorio temporal
+npm test              # ejecuta la suite funcional de 286 pruebas en un directorio temporal
 npm run package:dmg   # compila y genera dist/Kubo-1.0.0.dmg + dist/SHA256SUMS.txt
 ```
 
@@ -191,7 +191,7 @@ KUBO_DATA_DIR="$TMP" KUBO_TEST_JS="$PWD/tests/logic.js" KUBO_TEST_QUIT=1 \
   ./build/Kubo.app/Contents/MacOS/Kubo 2>&1 | grep -E "TEST_RESULT|TEST_ERROR"
 ```
 
-El resultado esperado es `total=277, passed=277, failed=[]`. `npm test` hace lo mismo y devuelve un código de salida distinto de cero si falla alguna prueba.
+El resultado esperado es `total=286, passed=286, failed=[]`. `npm test` hace lo mismo y devuelve un código de salida distinto de cero si falla alguna prueba.
 
 ### Datos de la app
 
@@ -210,7 +210,7 @@ Kubo guarda sus datos en `~/Library/Application Support/Kubo/` (`data.enc` y `.k
 | `parts/20-accounts-movements.js` | Cuentas, movimientos, contactos y gráfica. |
 | `parts/25-budgets.js`, `30-recurring.js`, `35-reports.js` | Presupuestos, pagos programados e informes. |
 | `parts/40-settings-lock.js`, `45-legal.js`, `50-boot.js` | Ajustes, PIN/bloqueo, documentos legales y arranque. |
-| `tests/logic.js` | Suite funcional de 277 pruebas. |
+| `tests/logic.js` | Suite funcional de 286 pruebas. |
 | `build.sh` | Compilación y firma ad hoc. |
 | `scripts/make-dmg.sh` | Empaquetado `.dmg` y generación de `SHA256SUMS.txt`. |
 | `scripts/install.sh` | Instalador para terminal: descarga la Release, verifica el SHA-256 e instala `Kubo.app`. |

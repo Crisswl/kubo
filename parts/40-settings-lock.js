@@ -282,7 +282,7 @@ function settingsMainHTML() {
     '<span class="form-note" style="margin:0">JPG, PNG, WebP o GIF · se recorta en cuadrado</span></div></div>' +
     '<input type="file" id="profileInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden></div>' +
     '<div class="settings-section"><h3>' + icon('eye', 'sm') + ' Privacidad</h3><p>Controla lo que se ve en pantalla cuando alguien más está cerca. El ojo de un grupo oculta su total y todas sus cuentas; el ojo de cada cuenta oculta solo ese saldo; el ojo superior oculta todos los montos.</p>' +
-    '<div class="setting-row"><div><div class="st">Ocultar montos</div><div class="sd">Reemplaza todos los importes por asteriscos (******).</div></div><button type="button" class="switch" role="switch" aria-checked="' + (state.settings.hideAmounts ? 'true' : 'false') + '" data-action="toggle-setting" data-key="hideAmounts" aria-label="Ocultar montos"></button></div>' +
+    '<div class="setting-row"><div><div class="st">Ocultar montos</div><div class="sd">Reemplaza todos los importes por asteriscos (******), siempre positivos y del mismo color.</div></div><button type="button" class="switch" role="switch" aria-checked="' + (state.settings.hideAmounts ? 'true' : 'false') + '" data-action="toggle-setting" data-key="hideAmounts" aria-label="Ocultar montos"></button></div>' +
     '<div class="setting-row"><div><div class="st">Ocultar al salir de Kubo</div><div class="sd">Muestra asteriscos temporalmente cuando la ventana pierde el foco.</div></div><button type="button" class="switch" role="switch" aria-checked="' + (sec.blurOnBlur ? 'true' : 'false') + '" data-action="toggle-setting" data-key="blurOnBlur" aria-label="Ocultar al salir"></button></div>' +
     '<div class="setting-row"><div><div class="st">Bloquear al ocultar la app</div><div class="sd">Pide el PIN al minimizar u ocultar Kubo.</div></div><button type="button" class="switch" role="switch" aria-checked="' + (sec.lockOnHide ? 'true' : 'false') + '" data-action="toggle-setting" data-key="lockOnHide" aria-label="Bloquear al ocultar"></button></div>' +
     '</div>' +
@@ -299,7 +299,7 @@ function settingsMainHTML() {
     '<button type="button" class="btn small" data-action="open-legal" data-doc="privacy">Aviso de privacidad</button>' +
     '<button type="button" class="btn small" data-action="open-legal" data-doc="eula">EULA</button>' +
     '</div></div>' +
-    '<div class="settings-section"><h3>' + icon('info', 'sm') + ' Acerca de Kubo</h3><p style="margin-bottom:0">Versión 1.0 · Funciona sin conexión · Sin telemetría ni servicios externos.<br>Hecho para macOS. Tus finanzas se quedan en tu Mac.</p></div>';
+    '<div class="settings-section"><h3>' + icon('info', 'sm') + ' Acerca de Kubo</h3><p style="margin-bottom:0">Versión 1.0 · Funciona de forma local · Sin telemetría ni servicios externos.<br>Hecho para macOS. Tus finanzas se quedan en tu Mac.</p></div>';
 }
 
 function openSettingsDialog(page) {
@@ -313,6 +313,7 @@ function openSettingsDialog(page) {
     submitLabel: 'Listo',
     wide: true,
     autoFocus: false,
+    outsideClicks: 2,
     body,
     onSubmit: () => true
   });

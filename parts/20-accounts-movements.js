@@ -88,12 +88,14 @@ function changeBadgeHTML(series, period) {
   if (Math.abs(series.delta) <= 0.004) {
     return '<span class="detail-change flat">Sin cambios</span><span class="detail-period">· ' + escapeHTML(info.title) + '</span>';
   }
+  if (privacyActive()) {
+    const pctHidden = series.pct === null ? ' (—)' : ' (***%)';
+    return '<span class="detail-change flat">' + escapeHTML(formatMoney(series.delta) + pctHidden) + '</span>' +
+      '<span class="detail-period">· ' + escapeHTML(info.title) + '</span>';
+  }
   const up = series.delta > 0.004;
   const money = (up ? '+' : '') + formatMoney(series.delta);
-  let pctTxt;
-  if (series.pct === null) pctTxt = ' (—)';
-  else if (privacyActive()) pctTxt = ' (***%)';
-  else pctTxt = ' (' + (series.pct > 0 ? '+' : series.pct < 0 ? '−' : '') + Math.abs(series.pct).toFixed(2) + '%)';
+  const pctTxt = series.pct === null ? ' (—)' : ' (' + (series.pct > 0 ? '+' : series.pct < 0 ? '−' : '') + Math.abs(series.pct).toFixed(2) + '%)';
   return '<span class="detail-change ' + (up ? 'up' : 'down') + '">' + (up ? '▲' : '▼') + ' ' + escapeHTML(money + pctTxt) + '</span>' +
     '<span class="detail-period">· ' + escapeHTML(info.title) + '</span>';
 }
@@ -776,7 +778,7 @@ function txRowHTML(t) {
   const contact = t.contactId ? contactById(t.contactId) : null;
   const contactMeta = contact ? ' · ' + contact.name : '';
   const meta = isTransfer ? 'Transferencia · ' + accountName(t.accountId) + ' → ' + accountName(t.toAccountId) + contactMeta : cat + ' · ' + accountName(t.accountId) + contactMeta;
-  const sign = prefOn('amounts', 'signs', true) ? (t.type === 'gasto' ? '−' : t.type === 'ingreso' ? '+' : '') : '';
+  const sign = !privacyActive() && prefOn('amounts', 'signs', true) ? (t.type === 'gasto' ? '−' : t.type === 'ingreso' ? '+' : '') : '';
   return '<div class="tx-row" data-tx-id="' + escapeHTML(t.id) + '">' +
     '<div class="tx-icon" style="background:' + soft + ';color:' + color + '">' + icon(categoryIcon(cat, t.type)) + '</div>' +
     '<div class="tx-main"><div class="tx-title">' + escapeHTML(title) + '</div><div class="tx-meta">' + escapeHTML(meta) + '</div></div>' +
