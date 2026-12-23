@@ -4,7 +4,7 @@
    ============================================================ */
 'use strict';
 
-const LEGAL_VERSION = '1.2';
+const LEGAL_VERSION = '1.3';
 const LEGAL_DATE = '23 de diciembre de 2026';
 
 const STORAGE_KEY = 'kubo.v1';

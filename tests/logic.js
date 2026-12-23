@@ -819,6 +819,40 @@ try {
     ok('pago programado eliminado', !state.recurrings.some(r => r.id === spotify.id));
   }
 
+  // ---------- añadir pagos programados al Calendario de Apple ----------
+  const icsBase = { id: 'rec-prueba', name: 'Renta; pruebas, enero', amount: 1234.5, frequency: 'mensual', day: 15, month: 1, accountId: 'acc-bank', category: 'Vivienda' };
+  const icsMonthly = buildRecurringICS(icsBase, { from: new Date(2027, 0, 14), stamp: new Date(Date.UTC(2027, 0, 14, 12, 0, 0)) });
+  ok('pago programado mensual genera un .ics válido con aviso y repetición', icsMonthly.startsWith('BEGIN:VCALENDAR\r\n') && icsMonthly.endsWith('END:VCALENDAR\r\n') && !/[^\r]\n/.test(icsMonthly) && (icsMonthly.match(/BEGIN:VEVENT\r\n/g) || []).length === 1 && icsMonthly.includes('DTSTART:20270115T090000') && icsMonthly.includes('DTEND:20270115T093000') && icsMonthly.includes('RRULE:FREQ=MONTHLY;BYMONTHDAY=15') && icsMonthly.includes('SUMMARY:Pago programado: Renta\\; pruebas\\, enero') && icsMonthly.includes('TRIGGER:-PT30M') && icsMonthly.includes('BEGIN:VALARM'), icsMonthly.slice(0, 400));
+  const icsAnnual = buildRecurringICS({ id: 'rec-anual', name: 'Seguro', amount: 6500, frequency: 'anual', day: 28, month: 11, accountId: 'acc-bank', category: 'Servicios' }, { from: new Date(2027, 11, 1) });
+  ok('pago anual usa repetición anual y la próxima fecha correspondiente', icsAnnual.includes('DTSTART:20281128T090000') && icsAnnual.includes('RRULE:FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=28'), icsAnnual);
+  const icsDay31 = buildRecurringICS(Object.assign({}, icsBase, { day: 31 }), { from: new Date(2027, 0, 15) });
+  ok('día 29-31 mensual genera ocurrencias ajustadas al último día del mes', (icsDay31.match(/BEGIN:VEVENT\r\n/g) || []).length === 24 && icsDay31.includes('DTSTART:20270131T090000') && icsDay31.includes('DTSTART:20270228T090000') && icsDay31.includes('DTSTART:20270331T090000') && !/^RRULE:/m.test(icsDay31), (icsDay31.match(/BEGIN:VEVENT\r\n/g) || []).length + ' eventos');
+  const icsFebAnnual = buildRecurringICS({ id: 'rec-feb', name: 'Anual febrero', amount: 100, frequency: 'anual', day: 30, month: 2, accountId: 'acc-bank', category: 'Servicios' }, { from: new Date(2027, 0, 1) });
+  ok('pago anual de febrero con día 30 se ajusta a 28 o 29 según el año', (icsFebAnnual.match(/BEGIN:VEVENT\r\n/g) || []).length === 8 && icsFebAnnual.includes('DTSTART:20270228T090000') && icsFebAnnual.includes('DTSTART:20280229T090000') && !/^RRULE:/m.test(icsFebAnnual), (icsFebAnnual.match(/BEGIN:VEVENT\r\n/g) || []).length + ' eventos');
+  const todayForIcs = todayDate();
+  const icsToday = buildRecurringICS(Object.assign({}, icsBase, { day: todayForIcs.getDate() }), { from: todayForIcs });
+  ok('un pago que vence hoy se incluye en el .ics', icsToday.includes('DTSTART:' + ymd(todayForIcs).replace(/-/g, '') + 'T090000'), icsToday.slice(0, 260));
+  ui.selectedDay = null;
+  renderAll();
+  const calButtons = document.querySelectorAll('#viewContent [data-action="add-to-calendar"]');
+  ok('cada pago programado y el calendario ofrecen añadir a Calendario de Apple', calButtons.length === state.recurrings.length && !!document.querySelector('#viewContent [data-action="add-all-to-calendar"]') && calButtons[0]?.getAttribute('title') === 'Añadir a Calendario de Apple', calButtons.length + ' / ' + state.recurrings.length);
+  const prevCalendarStub = window.__KUBO_ADD_TO_CALENDAR__;
+  let calendarPayloads = [];
+  window.__KUBO_ADD_TO_CALENDAR__ = ics => { calendarPayloads.push(ics); return true; };
+  document.querySelector('#viewContent [data-action="add-to-calendar"][data-id="rec-rent"]')?.click();
+  await sleep(40);
+  const calSent = calendarPayloads[0] || '';
+  ok('el botón de calendario envía un .ics válido y confirma la apertura', calSent.startsWith('BEGIN:VCALENDAR\r\n') && calSent.includes('UID:kubo-rec-rent-') && calSent.includes('RRULE:FREQ=MONTHLY;BYMONTHDAY=1') && calSent.includes('END:VCALENDAR') && (document.querySelector('#toast')?.textContent || '').includes('Calendario'), calSent.slice(0, 200) + ' :: ' + (document.querySelector('#toast')?.textContent || ''));
+  calendarPayloads = [];
+  document.querySelector('#viewContent [data-action="add-all-to-calendar"]')?.click();
+  await sleep(40);
+  ok('el botón de añadir todos envía todos los pagos programados en un solo .ics', calendarPayloads.length === 1 && (calendarPayloads[0].match(/BEGIN:VEVENT\r\n/g) || []).length >= state.recurrings.length, calendarPayloads.length + ' :: ' + ((calendarPayloads[0] || '').match(/BEGIN:VEVENT/g) || []).length);
+  window.__KUBO_ADD_TO_CALENDAR__ = () => false;
+  let calendarError = '';
+  try { await requestAddToCalendar('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'); } catch (err) { calendarError = err && err.message ? err.message : ''; }
+  ok('si Calendario no abre se devuelve un error claro', calendarError.includes('Calendario'), calendarError);
+  if (prevCalendarStub === undefined) delete window.__KUBO_ADD_TO_CALENDAR__; else window.__KUBO_ADD_TO_CALENDAR__ = prevCalendarStub;
+
   const savedRecurrings = state.recurrings.slice();
   const savedAccountsForCalendar = state.accounts.slice();
   state.recurrings = [];

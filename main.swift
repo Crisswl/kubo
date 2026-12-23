@@ -6,6 +6,9 @@ import UniformTypeIdentifiers
 // Kubo · contenedor nativo de macOS.
 // - Carga el HTML embebido en un WKWebView sin acceso a red; solo el icono opcional
 //   del banco se descarga bajo petición del usuario mediante URLSession efímera.
+// - Para añadir un pago programado al Calendario de Apple, escribe un .ics temporal
+//   bajo petición del usuario y lo abre en Calendario; no accede a EventKit ni pide
+//   permisos de calendario.
 // - Cifra los datos en reposo con AES-256-GCM y una clave local protegida por permisos.
 // - No usa el Llavero de macOS ni solicita permisos del sistema.
 // - El almacenamiento web es no persistente: no quedan copias en claro.
@@ -26,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var key: SymmetricKey?
     var terminationPending = false
     var htmlURL: URL?
+    var calendarTempFiles: [URL] = []
 
     let fileManager = FileManager.default
     lazy var dataDir: URL = {
@@ -120,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        cleanupCalendarFiles()
         if terminationPending { return .terminateNow }
         terminationPending = true
         guard let webView = webView else { return .terminateNow }
@@ -223,8 +228,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let id = body["id"] as? String, let url = body["url"] as? String {
                 fetchSiteIcon(requestId: id, rawUrl: url)
             }
+        case "add-to-calendar":
+            if let id = body["id"] as? String, let ics = body["ics"] as? String {
+                addToCalendar(requestId: id, ics: ics)
+            }
         default:
             break
+        }
+    }
+
+    // MARK: - Calendario de Apple (.ics solo bajo petición del usuario)
+
+    func sendCalendarResult(id: String, ok: Bool, error: String?) {
+        let js = "window.__KUBO_CALENDAR_RESULT__ && window.__KUBO_CALENDAR_RESULT__(" + jsStringLiteral(id) + "," + (ok ? "true" : "false") + "," + (error.map(jsStringLiteral) ?? "null") + ")"
+        DispatchQueue.main.async { [weak self] in self?.webView?.evaluateJavaScript(js, completionHandler: nil) }
+    }
+
+    func cleanupCalendarFiles() {
+        for url in calendarTempFiles { try? fileManager.removeItem(at: url) }
+        calendarTempFiles.removeAll()
+    }
+
+    func addToCalendar(requestId: String, ics: String) {
+        let text = ics.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= 300_000,
+              text.hasPrefix("BEGIN:VCALENDAR"), text.contains("BEGIN:VEVENT"),
+              text.hasSuffix("END:VCALENDAR"), !ics.contains("\0") else {
+            sendCalendarResult(id: requestId, ok: false, error: "El evento del calendario no es válido.")
+            return
+        }
+        let fileURL = fileManager.temporaryDirectory.appendingPathComponent("kubo-calendario-\(UUID().uuidString).ics")
+        do {
+            guard let data = ics.data(using: .utf8) else {
+                sendCalendarResult(id: requestId, ok: false, error: "No se pudo preparar el archivo para Calendario.")
+                return
+            }
+            try data.write(to: fileURL, options: [.atomic])
+            setPermissions(fileURL, 0o600)
+        } catch {
+            sendCalendarResult(id: requestId, ok: false, error: "No se pudo preparar el archivo para Calendario.")
+            return
+        }
+        calendarTempFiles.append(fileURL)
+        let finish: (Bool, String?) -> Void = { [weak self] success, message in
+            guard let self = self else { return }
+            if !success {
+                try? self.fileManager.removeItem(at: fileURL)
+                self.calendarTempFiles.removeAll { $0 == fileURL }
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
+                    try? self?.fileManager.removeItem(at: fileURL)
+                    self?.calendarTempFiles.removeAll { $0 == fileURL }
+                }
+            }
+            self.sendCalendarResult(id: requestId, ok: success, error: message)
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        if let calendarURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
+            NSWorkspace.shared.open([fileURL], withApplicationAt: calendarURL, configuration: config) { _, error in
+                if let error = error {
+                    finish(false, "No se pudo abrir el Calendario de Apple: " + error.localizedDescription)
+                } else {
+                    finish(true, nil)
+                }
+            }
+        } else {
+            let opened = NSWorkspace.shared.open(fileURL)
+            finish(opened, opened ? nil : "No se encontró el Calendario de Apple.")
         }
     }
 

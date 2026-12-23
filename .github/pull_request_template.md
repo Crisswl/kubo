@@ -21,7 +21,7 @@
 
 - [ ] `npm run lint`
 - [ ] `npm run build`
-- [ ] `npm test` (indicar resultado: __/286)
+- [ ] `npm test` (indicar resultado: __/295)
 - [ ] Prueba manual en macOS (indicar versión y si es Apple Silicon o Intel)
 
 ## Capturas

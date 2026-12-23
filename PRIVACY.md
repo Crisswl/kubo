@@ -1,7 +1,7 @@
 # Política de Privacidad de Kubo
 
 **Aplicación:** Kubo 1.0.0 para macOS 13 o posterior
-**Documento:** versión 1.2 · **Última actualización:** 23 de diciembre de 2026
+**Documento:** versión 1.3 · **Última actualización:** 23 de diciembre de 2026
 **Responsable:** Crisswl · **Contacto:** onassiscrvz@gmail.com
 
 ## 1. Resumen
@@ -17,7 +17,7 @@ Kubo guarda únicamente en tu equipo la información que tú introduces o genera
 - **Cuentas:** nombre, tipo (efectivo, banco, crédito, ahorro o inversión), saldo inicial, color y, en tarjetas de crédito, límite de crédito y fechas de corte y pago. En cuentas de banco y tarjetas de crédito puede guardarse la URL del banco, el icono obtenido de ese sitio o una imagen propia (recortada a un cuadrado de hasta 256 px y guardada cifrada).
 - **Movimientos:** tipo (ingreso, gasto o transferencia), importe, cuenta de origen y destino, categoría, contacto asociado, fecha y nota.
 - **Presupuestos:** categoría y límite mensual.
-- **Pagos programados:** nombre, importe, frecuencia (mensual o anual), día, mes, cuenta y categoría.
+- **Pagos programados:** nombre, importe, frecuencia (mensual o anual), día, mes, cuenta y categoría. Si decides añadir un pago al Calendario de Apple, Kubo genera un archivo `.ics` temporal con esos datos y lo abre en Calendario para que tú confirmes la importación; la app no accede a tus calendarios ni eventos.
 - **Contactos y beneficiarios:** nombre y detalle opcional que agregas manualmente dentro de la app. Kubo **no** accede a la app Contactos de macOS ni importa su información.
 - **Ajustes y preferencias:** moneda, tema, color de acento, tamaño de fuente, pestañas visibles, aspecto de la interfaz, formato de cantidades, filas y campos de transacción, categorías personalizadas, preferencias de privacidad en pantalla, opciones de seguridad (verificador del PIN, tiempo de bloqueo automático, bloqueo al ocultar) y registro de aceptación legal (versión y fecha).
 - **Foto de perfil opcional:** la imagen que elijas se recorta a 256 × 256 px, se convierte a JPEG y se guarda cifrada dentro del archivo de datos. No se usa la cámara ni la fototeca.
@@ -34,7 +34,7 @@ Los datos locales se usan exclusivamente para mostrar tus finanzas, calcular sal
 
 - **Descarga opcional del icono del banco:** la página de Kubo no tiene acceso a la red (`default-src 'none'`, `connect-src 'none'`, sin `fetch`, `XMLHttpRequest`, WebSocket, CDN ni fuentes remotas) y `Info.plist` declara `NSAllowsArbitraryLoads = false`. La única conexión es una petición HTTPS directa desde el contenedor nativo al sitio del banco que tú indiques, mediante una sesión efímera (sin cookies ni caché persistente, tiempo máximo limitado), para leer su página y descargar su icono. Esa petición revela al sitio tu dirección IP y datos técnicos estándar (como el agente de usuario), igual que al visitar la web; el desarrollador no recibe ni almacena esa información y no se envían datos financieros. La página web no se muestra ni se ejecuta en ningún navegador. Si no usas esta función, Kubo no se conecta a internet.
 - **WebView aislada:** `WKWebView` con almacén no persistente, navegación limitada al HTML embebido, bloqueo de ventanas nuevas y sin extras de desarrollador.
-- **Sin permisos del sistema:** Kubo no usa el Llavero, la cámara, el micrófono, la ubicación, los contactos, el calendario ni la fototeca. El único acceso a archivos es el panel de selección de la foto de perfil o de la imagen del banco.
+- **Sin permisos del sistema:** Kubo no usa el Llavero, la cámara, el micrófono, la ubicación, los contactos ni la fototeca, y no accede a tu calendario. Para añadir un pago programado al Calendario de Apple escribe un archivo `.ics` temporal (permisos `0600`, eliminado a los pocos minutos o al cerrar la app) y lo abre en Calendario mediante macOS; la importación la confirmas tú y la app no lee ni modifica tus eventos. El único acceso a archivos es el panel de selección de la foto de perfil o de la imagen del banco.
 - **Sin terceros:** no hay analítica, informes de fallos, publicidad, sincronización en la nube, conexión bancaria ni actualizador automático. Kubo no usa servicios de iconos de terceros: solo intenta leer el icono del dominio indicado.
 - **Nota sobre el README del repositorio:** las insignias (badges) del `README.md` son imágenes alojadas en `img.shields.io` que GitHub carga al mostrar la página del repositorio. No forman parte de la app y la app no las solicita.
 
