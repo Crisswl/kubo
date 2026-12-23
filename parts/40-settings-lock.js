@@ -313,7 +313,6 @@ function openSettingsDialog(page) {
     submitLabel: 'Listo',
     wide: true,
     autoFocus: false,
-    outsideClicks: 2,
     body,
     onSubmit: () => true
   });

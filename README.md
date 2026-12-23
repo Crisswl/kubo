@@ -50,7 +50,7 @@ Kubo es una aplicación **gratuita y de código abierto** para llevar tus finanz
 - **Gráfica y panel:** evolución del saldo, tarjetas de resumen, selector de periodo y pestañas Resumen/Movimientos.
 - **Presupuestos, pagos programados e informes:** límites mensuales por categoría, suscripciones y pagos mensuales/anuales, y reportes por categoría.
 - **Privacidad en pantalla:** ocultar todos los montos, ojo por grupo (oculta el total del grupo y todas sus cuentas) y ojo por cuenta. Todos los importes ocultos se muestran siempre positivos (sin signo menos) y con un mismo color, sin revelar si un saldo es negativo o si un movimiento es gasto o ingreso.
-- **Ajustes estilo MoneyWiz:** tema claro/oscuro, tamaño de fuente, color de acento, barra de navegación configurable, parte superior, cantidades, filas y campos de transacción, categorías personalizadas, monedas, contactos, almacenamiento y borrado de datos. El diálogo de Ajustes requiere dos clics fuera para cerrarse y evitar salidas accidentales.
+- **Ajustes estilo MoneyWiz:** tema claro/oscuro, tamaño de fuente, color de acento, barra de navegación configurable, parte superior, cantidades, filas y campos de transacción, categorías personalizadas, monedas, contactos, almacenamiento y borrado de datos. Los diálogos de ajustes (incluida la edición de cuentas y tarjetas) requieren dos clics fuera para cerrarse y evitar salidas accidentales.
 - **Aceptación legal en el primer arranque:** Términos y condiciones, Aviso de privacidad y EULA, consultables después desde Ajustes.
 - **Accesibilidad:** foco visible, etiquetas `aria-*`, navegación con teclado, soporte para `prefers-reduced-motion` y contraste en tema claro/oscuro.
 

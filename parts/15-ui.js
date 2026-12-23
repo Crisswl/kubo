@@ -52,7 +52,7 @@ function openModal(opts) {
   modalState = {
     onSubmit: typeof opts.onSubmit === 'function' ? opts.onSubmit : null,
     onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null,
-    outsideClicks: Math.max(1, Math.round(Number(opts.outsideClicks) || 1)),
+    outsideClicks: Math.max(1, Math.round(Number(opts.outsideClicks) || 2)),
     outsideCount: 0
   };
   const form = $('#modalForm');
@@ -79,7 +79,7 @@ function openModal(opts) {
     if (modalState.outsideClicks <= 1) { closeModal(true); return; }
     modalState.outsideCount += 1;
     if (modalState.outsideCount >= modalState.outsideClicks) { closeModal(true); return; }
-    showToast('Haz clic fuera otra vez para cerrar Ajustes');
+    showToast('Haz clic fuera otra vez para cerrar este diálogo');
   };
   if (autoFocus) {
     setTimeout(() => {

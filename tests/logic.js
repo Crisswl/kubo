@@ -1064,10 +1064,12 @@ try {
   const stayedAfterReset = !settingsOverlay.hidden;
   settingsOverlay.click();
   ok('ajustes requieren dos clics fuera para salir', stayedAfterOne && stayedAfterReset && settingsOverlay.hidden, stayedAfterOne + ' / ' + stayedAfterReset + ' / ' + settingsOverlay.hidden);
-  openAccountDialog();
+  openAccountDialog('acc-credit');
   const accountOverlay = document.querySelector('#modalRoot');
   accountOverlay.click();
-  ok('otros diálogos se cierran con un clic fuera', accountOverlay.hidden);
+  const cardStayedAfterOne = !accountOverlay.hidden && document.querySelector('#modalTitle')?.textContent === 'Editar cuenta';
+  accountOverlay.click();
+  ok('los ajustes de una tarjeta también requieren dos clics fuera para cerrarse', cardStayedAfterOne && accountOverlay.hidden, cardStayedAfterOne + ' / ' + accountOverlay.hidden);
   await sleep(20);
 
   // ---------- navegación por mes ----------
