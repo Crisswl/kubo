@@ -36,7 +36,7 @@ jobs:
       - name: Verify signature
         run: codesign --verify --deep --strict build/Kubo.app
 
-      - name: Functional tests (245)
+      - name: Functional tests (248)
         run: npm test
 
       - name: Package DMG (smoke test)

@@ -131,7 +131,7 @@ function renderAccounts(el) {
         '<div class="detail-title"><h2>' + escapeHTML(titleText) + '</h2><p>' + escapeHTML(subText) + '</p></div>' +
       '</div>' +
       '<div class="detail-actions">' +
-        '<button type="button" class="detail-add-btn" data-action="new-account" title="Agregar cuenta" aria-label="Agregar cuenta">' + icon('plus', 'sm') + '<span>Agregar cuenta</span></button>' +
+        (isAll ? '<button type="button" class="detail-add-btn" data-action="new-account" title="Agregar cuenta" aria-label="Agregar cuenta">' + icon('plus', 'sm') + '<span>Agregar cuenta</span></button>' : '') +
         (acc ? '<button class="icon-action" data-action="edit-account" data-id="' + escapeHTML(acc.id) + '" title="Editar cuenta" aria-label="Editar ' + escapeHTML(acc.name) + '">' + icon('edit', 'sm') + '</button>' +
                '<button class="icon-action danger" data-action="delete-account" data-id="' + escapeHTML(acc.id) + '" title="Eliminar cuenta" aria-label="Eliminar ' + escapeHTML(acc.name) + '">' + icon('trash', 'sm') + '</button>' : '') +
       '</div>' +

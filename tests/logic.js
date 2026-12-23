@@ -342,8 +342,11 @@ try {
 
   // ---------- agregar cuentas: botón persistente desde cero y con cuentas ----------
   setView('accounts');
-  ok('barra lateral ya no muestra Agregar cuenta; solo el detalle', !document.querySelector('#sideAccounts [data-action="new-account"]') && !document.querySelector('#sideAccounts .side-add-account'));
-  ok('detalle de cuentas muestra botón Agregar cuenta', !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
+  ok('barra lateral ya no muestra Agregar cuenta', !document.querySelector('#sideAccounts [data-action="new-account"]') && !document.querySelector('#sideAccounts .side-add-account'));
+  const individualAddButtons = state.accounts.map(a => { selectAccount(a.id); return !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'); });
+  ok('cuentas individuales no muestran botón Agregar cuenta', individualAddButtons.every(v => !v), individualAddButtons.join(','));
+  selectAccount('all');
+  ok('Todas las cuentas muestra botón Agregar cuenta', !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
   const savedAccountsForEmpty = state.accounts.slice();
   state.accounts = [];
   ui.selectedAccount = 'all';
@@ -353,7 +356,9 @@ try {
   setVal('#accName', 'Primera Cuenta');
   setVal('#accInitial', '50');
   await submitForm();
-  ok('al crear la primera cuenta no desaparece la opción de agregar otra', state.accounts.length === 1 && !document.querySelector('#sideAccounts [data-action="new-account"]') && !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'), state.accounts.length + ' / ' + !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
+  ok('al crear la primera cuenta se abre su detalle sin botón Agregar cuenta', state.accounts.length === 1 && !document.querySelector('#sideAccounts [data-action="new-account"]') && !document.querySelector('#viewContent .detail-actions [data-action="new-account"]') && document.querySelector('#viewContent .detail-title h2')?.textContent === 'Primera Cuenta', state.accounts.length + ' / ' + !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
+  selectAccount('all');
+  ok('Todas las cuentas conserva Agregar cuenta tras crear la primera', !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
   state.accounts = savedAccountsForEmpty;
   ui.selectedAccount = 'all';
   renderAll();
@@ -365,8 +370,10 @@ try {
   setVal('#accInitial', '120');
   await submitForm();
   const persistentAcc = state.accounts.find(a => a.name === 'Cuenta Persistente');
-  ok('cuenta creada desde el botón persistente', !!persistentAcc && document.querySelector('#modalRoot').hidden);
-  ok('tras crear una cuenta sigue visible Agregar cuenta en el detalle y no en la barra', !document.querySelector('#sideAccounts [data-action="new-account"]') && !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
+  ok('cuenta creada desde el botón de Todas las cuentas', !!persistentAcc && document.querySelector('#modalRoot').hidden);
+  ok('la cuenta recién creada se abre en su detalle sin Agregar cuenta', !document.querySelector('#sideAccounts [data-action="new-account"]') && !document.querySelector('#viewContent .detail-actions [data-action="new-account"]') && document.querySelector('#viewContent .detail-title h2')?.textContent === 'Cuenta Persistente');
+  selectAccount('all');
+  ok('Todas las cuentas mantiene Agregar cuenta y la barra no', !document.querySelector('#sideAccounts [data-action="new-account"]') && !!document.querySelector('#viewContent .detail-actions [data-action="new-account"]'));
   if (persistentAcc) state.accounts = state.accounts.filter(a => a.id !== persistentAcc.id);
   ui.selectedAccount = 'all';
   renderAll();
