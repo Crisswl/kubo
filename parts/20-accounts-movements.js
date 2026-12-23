@@ -142,11 +142,20 @@ function renderAccounts(el) {
     const available = creditAvailable(acc);
     const used = Math.max(0, -balance);
     const usedPct = limit > 0 ? clamp((used / limit) * 100, 0, 100) : 0;
+    const cutDay = creditStatementDay(acc);
+    const payDay = creditPaymentDay(acc);
     html += '<div class="credit-block detail-credit">' +
       '<div class="credit-line"><span>Crédito disponible</span><strong class="money' + (available < 0 ? ' negative' : '') + '">' + escapeHTML(formatMoney(available)) + '</strong></div>' +
       '<div class="progress credit-progress' + (used >= limit ? ' over' : '') + '"><span style="width:' + usedPct.toFixed(1) + '%"></span></div>' +
-      '<div class="credit-foot"><span>Límite <span class="credit-val money">' + escapeHTML(formatMoney(limit)) + '</span></span><span>Usado <span class="credit-val money">' + escapeHTML(formatMoney(used)) + '</span></span></div>' +
-      '</div>';
+      '<div class="credit-foot"><span>Límite <span class="credit-val money">' + escapeHTML(formatMoney(limit)) + '</span></span><span>Usado <span class="credit-val money">' + escapeHTML(formatMoney(used)) + '</span></span></div>';
+    if (cutDay || payDay) {
+      const next = creditNextDates(acc);
+      html += '<div class="credit-dates">';
+      if (cutDay && next.cut) html += '<span>Corte <strong>día ' + cutDay + '</strong> · próximo ' + escapeHTML(shortDate(ymd(next.cut))) + '</span>';
+      if (payDay && next.pay) html += '<span>Pago <strong>día ' + payDay + '</strong> · próximo ' + escapeHTML(shortDate(ymd(next.pay))) + '</span>';
+      html += '</div>';
+    }
+    html += '</div>';
   }
   html += '<div class="detail-chart ' + chartCls + '" data-mode="' + mode + '">' + buildBalanceChartSVG(series, mode, chartAria) + '</div></section>';
 
@@ -256,9 +265,12 @@ function openAccountDialog(accountId = '') {
   const color0 = existing ? accountColorKey(existing) : (ACCOUNT_DEFAULT_COLORS[type0] || 'grafito');
   const initial0 = existing ? existing.initial : 0;
   const limit0 = existing && existing.limit ? existing.limit : '';
+  const cut0 = existing ? creditStatementDay(existing) : 0;
+  const pay0 = existing ? creditPaymentDay(existing) : 0;
+  const creditAttr = type0 === 'credito' ? '' : ' disabled';
   openModal({
     title: isEdit ? 'Editar cuenta' : 'Agregar cuenta',
-    subtitle: isEdit ? 'Cambia el nombre, tipo, color, saldo inicial o límite de la cuenta.' : 'Personaliza tu cuenta o tarjeta con nombre, color y saldo. Si es de crédito, define su límite.',
+    subtitle: isEdit ? 'Cambia el nombre, tipo, color, saldo inicial, límite o fechas de la tarjeta.' : 'Personaliza tu cuenta o tarjeta con nombre, color y saldo. Si es de crédito, define su límite y fechas de corte y pago.',
     submitLabel: isEdit ? 'Guardar cambios' : 'Agregar cuenta',
     body: '<div class="form-grid">' +
       '<div class="field span-2"><label for="accName">Nombre</label><input class="input" id="accName" name="name" maxlength="60" placeholder="Ej. Cuenta principal" value="' + escapeHTML(existing ? existing.name : '') + '" required></div>' +
@@ -268,6 +280,10 @@ function openAccountDialog(accountId = '') {
       '<div class="field"><label for="accInitial" id="accInitialLabel">' + (type0 === 'credito' ? 'Deuda inicial' : 'Saldo inicial') + '</label><div class="amount-input"><span class="currency-tag">' + escapeHTML(getCurrency().symbol) + '</span><input class="input" id="accInitial" name="initial" type="number" step="0.01" value="' + escapeHTML(initial0) + '" required></div><span class="hint">Puede ser negativo.</span></div>' +
       '<div class="field span-2"><label id="accColorLabel">Color</label><div class="acc-color-grid" id="accColorGrid" role="group" aria-labelledby="accColorLabel">' + accountColorButtons(color0) + '</div><input type="hidden" id="accColor" name="color" value="' + escapeHTML(color0) + '"><span class="hint">Elige un color para distinguir la cuenta o tarjeta.</span></div>' +
       '<div class="field span-2" id="accLimitWrap"' + (type0 === 'credito' ? '' : ' hidden') + '><label for="accLimit">Límite de crédito</label><div class="amount-input"><span class="currency-tag">' + escapeHTML(getCurrency().symbol) + '</span><input class="input" id="accLimit" name="limit" type="number" min="0.01" step="0.01" placeholder="0.00" value="' + escapeHTML(limit0) + '"' + (type0 === 'credito' ? ' required' : '') + '></div><span class="hint">El crédito disponible es el límite menos la deuda. Los gastos lo reducen; los ingresos y pagos lo aumentan.</span></div>' +
+      '<div class="field span-2" id="accCreditDatesWrap"' + (type0 === 'credito' ? '' : ' hidden') + '><div class="form-grid">' +
+        '<div class="field"><label for="accStatementDay">Fecha de corte (opcional)</label><input class="input" id="accStatementDay" name="statementDay" type="number" min="1" max="31" step="1" placeholder="Ej. 20" value="' + escapeHTML(cut0 || '') + '"' + creditAttr + '></div>' +
+        '<div class="field"><label for="accPaymentDay">Fecha de pago (opcional)</label><input class="input" id="accPaymentDay" name="paymentDay" type="number" min="1" max="31" step="1" placeholder="Ej. 5" value="' + escapeHTML(pay0 || '') + '"' + creditAttr + '></div>' +
+      '</div><span class="hint">Día del mes (1–31). Se muestran cada mes en el calendario de Pagos programados; si el mes es más corto, se usa su último día.</span></div>' +
       '</div>',
     onSubmit: fd => {
       const name = String(fd.get('name') || '').trim();
@@ -280,10 +296,24 @@ function openAccountDialog(accountId = '') {
       if (!ACCOUNT_TYPES[type]) return 'Selecciona un tipo de cuenta válido.';
       if (!Number.isFinite(initial)) return 'Escribe un saldo inicial válido.';
       let limit = 0;
+      let statementDay = 0;
+      let paymentDay = 0;
       if (type === 'credito') {
         const parsedLimit = toNum(String(fd.get('limit') || '').trim());
         if (!(parsedLimit > 0) || !Number.isFinite(parsedLimit)) return 'Escribe un límite de crédito mayor que cero.';
         limit = Math.round(parsedLimit * 100) / 100;
+        const rawCut = String(fd.get('statementDay') || '').trim();
+        const rawPay = String(fd.get('paymentDay') || '').trim();
+        if (rawCut) {
+          const cut = Number(rawCut);
+          if (!Number.isInteger(cut) || cut < 1 || cut > 31) return 'La fecha de corte debe ser un día entre 1 y 31.';
+          statementDay = cut;
+        }
+        if (rawPay) {
+          const pay = Number(rawPay);
+          if (!Number.isInteger(pay) || pay < 1 || pay > 31) return 'La fecha de pago debe ser un día entre 1 y 31.';
+          paymentDay = pay;
+        }
       }
       const roundedInitial = Math.round(initial * 100) / 100;
       if (existing) {
@@ -292,11 +322,13 @@ function openAccountDialog(accountId = '') {
         existing.initial = roundedInitial;
         existing.color = color;
         existing.limit = limit;
+        existing.statementDay = statementDay;
+        existing.paymentDay = paymentDay;
         saveState();
         renderAll();
         showToast('Cuenta actualizada');
       } else {
-        const created = { id: uid('acc'), name, type, initial: roundedInitial, color, limit };
+        const created = { id: uid('acc'), name, type, initial: roundedInitial, color, limit, statementDay, paymentDay };
         state.accounts.push(created);
         ui.selectedAccount = created.id;
         ui.view = 'accounts';
@@ -312,6 +344,9 @@ function openAccountDialog(accountId = '') {
   const grid = $('#accColorGrid');
   const limitWrap = $('#accLimitWrap');
   const limitInput = $('#accLimit');
+  const datesWrap = $('#accCreditDatesWrap');
+  const statementInput = $('#accStatementDay');
+  const paymentInput = $('#accPaymentDay');
   const initialLabel = $('#accInitialLabel');
   let colorTouched = !!(existing && existing.color);
   const selectColor = key => {
@@ -340,6 +375,9 @@ function openAccountDialog(accountId = '') {
       if (isCredit && !limitInput.value) limitInput.value = String(DEFAULT_CREDIT_LIMIT);
       limitInput.required = isCredit;
     }
+    if (datesWrap) datesWrap.hidden = !isCredit;
+    if (statementInput) statementInput.disabled = !isCredit;
+    if (paymentInput) paymentInput.disabled = !isCredit;
     if (initialLabel) initialLabel.textContent = isCredit ? 'Deuda inicial' : 'Saldo inicial';
     if (!colorTouched) selectColor(ACCOUNT_DEFAULT_COLORS[type] || 'grafito');
   };

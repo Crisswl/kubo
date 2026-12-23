@@ -3,11 +3,31 @@
    ============================================================ */
 'use strict';
 
+function creditEventTitle(o) {
+  if (o.kind === 'cut') return 'Corte de ' + o.account.name + ' · día ' + o.day + ' de cada mes';
+  if (o.kind === 'pay') return 'Pago de ' + o.account.name + ' · día ' + o.day + ' de cada mes';
+  return '';
+}
+function creditEventCardHTML(o) {
+  const isPay = o.kind === 'pay';
+  const acc = o.account;
+  const color = isPay ? 'var(--acc-azul)' : 'var(--amber)';
+  const soft = isPay ? 'var(--acc-azul-soft)' : 'var(--amber-soft)';
+  return '<div class="pay-card credit-event ' + o.kind + '" data-kind="' + o.kind + '" data-account-id="' + escapeHTML(acc.id) + '">' +
+    '<div class="tx-icon" style="background:' + soft + ';color:' + color + '">' + icon('card') + '</div>' +
+    '<div class="tx-main"><div class="tx-title"><span>' + escapeHTML((isPay ? 'Pago de ' : 'Corte de ') + acc.name) + '</span> <span class="badge ' + (isPay ? 'cardpay' : 'cut') + '">' + (isPay ? 'Pago de tarjeta' : 'Corte') + '</span></div>' +
+    '<div class="pay-meta">Tarjeta de crédito · día ' + o.day + ' de cada mes</div></div>' +
+    '<button type="button" class="icon-action" data-action="edit-account" data-id="' + escapeHTML(acc.id) + '" title="Editar tarjeta" aria-label="Editar ' + escapeHTML(acc.name) + '">' + icon('edit', 'sm') + '</button>' +
+    '</div>';
+}
 function renderRecurring(el) {
   const summary = pendingSummary();
-  const occ = occurrencesForMonth(ui.month);
+  const occ = occurrencesForMonth(ui.month).map(o => Object.assign({ kind: 'recurring' }, o));
+  const cardEvents = creditEventsForMonth(ui.month);
+  const allEvents = occ.concat(cardEvents).sort((a, b) => a.date.localeCompare(b.date));
+  const hasCreditDates = state.accounts.some(a => a && a.type === 'credito' && (creditStatementDay(a) || creditPaymentDay(a)));
   const byDate = {};
-  for (const o of occ) {
+  for (const o of allEvents) {
     if (!byDate[o.date]) byDate[o.date] = [];
     byDate[o.date].push(o);
   }
@@ -17,12 +37,13 @@ function renderRecurring(el) {
     '<div class="card tile"><div class="label">Próxima semana</div><div class="value money' + (summary.nextWeek > 0 ? ' pending' : '') + '">' + escapeHTML(formatMoney(summary.nextWeek)) + '</div></div>' +
     '<div class="card tile"><div class="label">Mes siguiente</div><div class="value money' + (summary.nextMonth > 0 ? ' pending' : '') + '">' + escapeHTML(formatMoney(summary.nextMonth)) + '</div></div>' +
     '</div>';
-  if (!state.recurrings.length) {
-    html += emptyStateHTML('calendar', 'Sin pagos programados', 'Agrega renta, servicios o suscripciones para verlos en el calendario y recordar sus vencimientos.', '<button class="btn primary" data-action="new-recurring">' + icon('plus', 'sm') + ' Agregar pago</button>');
+  if (!state.recurrings.length && !hasCreditDates) {
+    html += emptyStateHTML('calendar', 'Sin pagos programados', 'Agrega renta, servicios o suscripciones, o define fecha de corte y pago en tu tarjeta de crédito para verlos en el calendario y recordar sus vencimientos.', '<button class="btn primary" data-action="new-recurring">' + icon('plus', 'sm') + ' Agregar pago</button>');
     el.innerHTML = html;
     return;
   }
-  html += '<div class="calendar-card card"><div class="calendar-head"><h2>' + escapeHTML(cap(monthLabel(ui.month))) + '</h2><span class="hint">Rojo: pendiente · Verde: pagado</span></div>' +
+  const legend = 'Rojo: pendiente · Verde: pagado' + (hasCreditDates ? ' · Ámbar: corte · Azul: pago de tarjeta' : '');
+  html += '<div class="calendar-card card"><div class="calendar-head"><h2>' + escapeHTML(cap(monthLabel(ui.month))) + '</h2><span class="hint">' + escapeHTML(legend) + '</span></div>' +
     '<div class="calendar-weekdays">' + WEEKDAYS_SHORT.map(d => '<span>' + d + '</span>').join('') + '</div><div class="calendar-grid">';
   const first = new Date(ui.month.getFullYear(), ui.month.getMonth(), 1);
   const offset = (first.getDay() + 6) % 7;
@@ -35,24 +56,39 @@ function renderRecurring(el) {
     const d = new Date(ui.month.getFullYear(), ui.month.getMonth(), dayNum);
     const ds = ymd(d);
     const list = byDate[ds] || [];
-    const total = list.reduce((s, o) => s + (Number(o.r.amount) || 0), 0);
-    const allPaid = list.length > 0 && list.every(o => o.status.key === 'paid');
-    const anyPending = list.some(o => o.status.key !== 'paid');
+    const recList = list.filter(o => o.kind === 'recurring');
+    const cardList = list.filter(o => o.kind !== 'recurring');
+    const total = recList.reduce((s, o) => s + (Number(o.r.amount) || 0), 0);
+    const allPaid = recList.length > 0 && recList.every(o => o.status.key === 'paid');
     const cls = ['cal-day'];
     if (ds === todayStr) cls.push('today');
     if (ui.selectedDay === ds) cls.push('selected');
     if (list.length) cls.push('has');
-    const title = list.length ? list.map(o => o.r.name + ': ' + formatMoney(o.r.amount) + ' · ' + o.status.label).join('\n') : '';
+    const title = list.map(o => o.kind === 'recurring' ? o.r.name + ': ' + formatMoney(o.r.amount) + ' · ' + o.status.label : creditEventTitle(o)).join('\n');
+    let inner = '';
+    if (recList.length) {
+      inner += '<span class="damt ' + (allPaid ? 'paid' : 'pending') + '">' + escapeHTML(formatCompact(total)) + '</span>';
+    } else if (cardList.length) {
+      const hasPay = cardList.some(o => o.kind === 'pay');
+      const hasCut = cardList.some(o => o.kind === 'cut');
+      const label = hasCut && hasPay ? 'Corte · Pago' : hasCut ? 'Corte' : 'Pago';
+      inner += '<span class="damt ' + (hasPay && !hasCut ? 'pay' : 'cut') + '">' + label + '</span>';
+    }
+    if (list.length) {
+      inner += '<span class="dots">' + list.map(o => {
+        if (o.kind === 'recurring') return '<i class="dot ' + (o.status.key === 'paid' ? 'paid' : '') + '"></i>';
+        return '<i class="dot ' + o.kind + '"></i>';
+      }).join('') + '</span>';
+    }
     html += '<button type="button" class="' + cls.join(' ') + '" data-action="select-day" data-date="' + ds + '" title="' + escapeHTML(title) + '">' +
-      '<span class="dnum">' + dayNum + '</span>' +
-      (list.length ? '<span class="damt ' + (allPaid ? 'paid' : 'pending') + '">' + escapeHTML(formatCompact(total)) + '</span><span class="dots">' + list.map(o => '<i class="dot ' + (o.status.key === 'paid' ? 'paid' : '') + '"></i>').join('') + '</span>' : '') +
+      '<span class="dnum">' + dayNum + '</span>' + inner +
       '</button>';
   }
   html += '</div></div>';
   if (ui.selectedDay) {
     html += '<div class="chip-row" style="margin-top:16px"><span class="chip">' + icon('calendar', 'sm') + ' Pagos del ' + escapeHTML(shortDate(ui.selectedDay)) + ' <button data-action="clear-day" aria-label="Quitar filtro">' + icon('x', 'sm') + '</button></span></div>';
   }
-  const listOcc = ui.selectedDay ? occ.filter(o => o.date === ui.selectedDay) : occ;
+  const listOcc = ui.selectedDay ? allEvents.filter(o => o.date === ui.selectedDay) : allEvents;
   if (!listOcc.length) {
     html += emptyStateHTML('calendar', ui.selectedDay ? 'Sin pagos ese día' : 'Sin pagos este mes', ui.selectedDay ? 'Selecciona otro día o quita el filtro.' : 'No hay vencimientos programados en ' + monthLabel(ui.month) + '.');
   } else {
@@ -67,6 +103,10 @@ function renderRecurring(el) {
       const items = groups[date];
       html += '<section><div class="pay-date-head"><span class="big">' + d.getDate() + '</span><div><div class="dow">' + escapeHTML(weekdayName(d)) + '</div><div class="dow" style="margin-top:2px;color:var(--ink-3)">' + escapeHTML(MONTHS[d.getMonth()]) + '</div></div><span class="rel">' + escapeHTML(relativeDayLabel(date)) + '</span></div><div class="card">';
       for (const o of items) {
+        if (o.kind !== 'recurring') {
+          html += creditEventCardHTML(o);
+          continue;
+        }
         const r = o.r;
         const color = categoryColor(r.category);
         const soft = categorySoft(r.category, 'gasto');

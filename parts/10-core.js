@@ -214,6 +214,52 @@ function accountColorKey(acc) {
 function accountColorLabel(acc) { return ACCOUNT_COLORS[accountColorKey(acc)] || 'Grafito'; }
 function creditLimitOf(acc) { return acc && acc.type === 'credito' ? Math.max(0, Number(acc.limit) || 0) : 0; }
 function creditAvailable(acc) { return acc ? accountBalance(acc.id) + creditLimitOf(acc) : 0; }
+function creditDayOf(acc, field) {
+  if (!acc || acc.type !== 'credito') return 0;
+  const n = Number(acc[field]);
+  if (!Number.isFinite(n)) return 0;
+  const day = Math.round(n);
+  return day >= 1 && day <= 31 ? day : 0;
+}
+function creditStatementDay(acc) { return creditDayOf(acc, 'statementDay'); }
+function creditPaymentDay(acc) { return creditDayOf(acc, 'paymentDay'); }
+function creditDayDate(year, month, day) {
+  const n = Number(day);
+  if (!Number.isFinite(n)) return null;
+  const d = Math.round(n);
+  if (d < 1 || d > 31) return null;
+  return new Date(year, month, clampDayToMonth(year, month, d));
+}
+function creditEventsForMonth(monthDate) {
+  const y = monthDate.getFullYear(), m = monthDate.getMonth();
+  const out = [];
+  for (const acc of state.accounts) {
+    if (!acc || acc.type !== 'credito') continue;
+    const cutDay = creditStatementDay(acc);
+    const payDay = creditPaymentDay(acc);
+    if (cutDay) {
+      const d = creditDayDate(y, m, cutDay);
+      out.push({ kind: 'cut', account: acc, date: ymd(d), dateObj: d, day: cutDay });
+    }
+    if (payDay) {
+      const d = creditDayDate(y, m, payDay);
+      out.push({ kind: 'pay', account: acc, date: ymd(d), dateObj: d, day: payDay });
+    }
+  }
+  out.sort((a, b) => a.date.localeCompare(b.date) || a.account.name.localeCompare(b.account.name, 'es') || a.kind.localeCompare(b.kind));
+  return out;
+}
+function creditNextDates(acc, fromDate) {
+  const base = fromDate || todayDate();
+  const start = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  const nextFor = day => {
+    if (!(day >= 1 && day <= 31)) return null;
+    let d = creditDayDate(base.getFullYear(), base.getMonth(), day);
+    if (d && d < start) d = creditDayDate(base.getFullYear(), base.getMonth() + 1, day);
+    return d;
+  };
+  return { cut: nextFor(creditStatementDay(acc)), pay: nextFor(creditPaymentDay(acc)) };
+}
 
 /* ---------- formato de moneda ---------- */
 let tempPrivacyOn = false;
@@ -414,7 +460,9 @@ function sanitizeState(input) {
       type,
       initial: Number.isFinite(Number(a.initial)) ? Number(a.initial) : 0,
       color: ACCOUNT_COLORS[a.color] ? a.color : '',
-      limit
+      limit,
+      statementDay: type === 'credito' ? creditDayOf({ type, statementDay: a.statementDay }, 'statementDay') : 0,
+      paymentDay: type === 'credito' ? creditDayOf({ type, paymentDay: a.paymentDay }, 'paymentDay') : 0
     };
   }) : [];
   out.transactions = Array.isArray(input.transactions) ? input.transactions.filter(t => t && typeof t === 'object').map(t => ({
@@ -701,7 +749,7 @@ let ui = {
 let idleTimer = null;
 
 function makeAccount(id, name, type, initial, extra) {
-  return Object.assign({ id, name, type, initial, color: '', limit: type === 'credito' ? DEFAULT_CREDIT_LIMIT : 0 }, extra || {});
+  return Object.assign({ id, name, type, initial, color: '', limit: type === 'credito' ? DEFAULT_CREDIT_LIMIT : 0, statementDay: 0, paymentDay: 0 }, extra || {});
 }
 function makeTx(id, type, amount, accountId, category, date, note, extra) {
   return Object.assign({ id, type, amount, accountId, toAccountId: '', category, date, note, recurringId: '' }, extra || {});
@@ -711,7 +759,7 @@ function seedDemoState() {
   const accounts = [
     makeAccount('acc-cash', 'Efectivo', 'efectivo', 2500, { color: 'verde' }),
     makeAccount('acc-bank', 'Cuenta principal', 'banco', 38500, { color: 'azul' }),
-    makeAccount('acc-credit', 'Tarjeta Oro', 'credito', -6800, { color: 'vino', limit: 50000 }),
+    makeAccount('acc-credit', 'Tarjeta Oro', 'credito', -6800, { color: 'vino', limit: 50000, statementDay: 20, paymentDay: 5 }),
     makeAccount('acc-savings', 'Ahorro', 'ahorro', 120000, { color: 'turquesa' })
   ];
   const contacts = [

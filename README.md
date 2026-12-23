@@ -177,7 +177,7 @@ Scripts de conveniencia (no requieren `npm install`):
 ```bash
 npm run lint          # valida Info.plist, package.json y la sintaxis de JS y pruebas
 npm run build         # equivale a ./build.sh
-npm test              # ejecuta la suite funcional de 230 pruebas en un directorio temporal
+npm test              # ejecuta la suite funcional de 245 pruebas en un directorio temporal
 npm run package:dmg   # compila y genera dist/Kubo-1.0.0.dmg + dist/SHA256SUMS.txt
 ```
 
@@ -191,7 +191,7 @@ KUBO_DATA_DIR="$TMP" KUBO_TEST_JS="$PWD/tests/logic.js" KUBO_TEST_QUIT=1 \
   ./build/Kubo.app/Contents/MacOS/Kubo 2>&1 | grep -E "TEST_RESULT|TEST_ERROR"
 ```
 
-El resultado esperado es `total=230, passed=230, failed=[]`. `npm test` hace lo mismo y devuelve un código de salida distinto de cero si falla alguna prueba.
+El resultado esperado es `total=245, passed=245, failed=[]`. `npm test` hace lo mismo y devuelve un código de salida distinto de cero si falla alguna prueba.
 
 ### Datos de la app
 
@@ -210,7 +210,7 @@ Kubo guarda sus datos en `~/Library/Application Support/Kubo/` (`data.enc` y `.k
 | `parts/20-accounts-movements.js` | Cuentas, movimientos, contactos y gráfica. |
 | `parts/25-budgets.js`, `30-recurring.js`, `35-reports.js` | Presupuestos, pagos programados e informes. |
 | `parts/40-settings-lock.js`, `45-legal.js`, `50-boot.js` | Ajustes, PIN/bloqueo, documentos legales y arranque. |
-| `tests/logic.js` | Suite funcional de 230 pruebas. |
+| `tests/logic.js` | Suite funcional de 245 pruebas. |
 | `build.sh` | Compilación y firma ad hoc. |
 | `scripts/make-dmg.sh` | Empaquetado `.dmg` y generación de `SHA256SUMS.txt`. |
 | `scripts/install.sh` | Instalador para terminal: descarga la Release, verifica el SHA-256 e instala `Kubo.app`. |

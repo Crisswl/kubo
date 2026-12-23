@@ -80,6 +80,14 @@ try {
   const rA = { frequency: 'anual', day: 31, month: 2 };
   ok('anual solo aparece en su mes', !!recurringOccurrence(rA, 2027, 1) && recurringOccurrence(rA, 2027, 2) === null);
   ok('anual con día 31 en feb -> 28', ymd(recurringOccurrence(rA, 2027, 1)) === '2027-02-28');
+  ok('fecha de corte/pago se ajusta al último día del mes', ymd(creditDayDate(2027, 1, 31)) === '2027-02-28' && ymd(creditDayDate(2028, 1, 31)) === '2028-02-29' && creditDayDate(2027, 3, 31).getDate() === 30);
+  ok('fecha de corte/pago inválida no genera fecha', creditDayDate(2027, 0, 0) === null && creditDayDate(2027, 0, 32) === null && creditDayDate(2027, 0, 'x') === null);
+  ok('próxima fecha de tarjeta se calcula desde hoy', (() => {
+    const accD = { type: 'credito', statementDay: 31, paymentDay: 1 };
+    const from = new Date(2027, 1, 15);
+    const nextD = creditNextDates(accD, from);
+    return ymd(nextD.cut) === '2027-02-28' && ymd(nextD.pay) === '2027-03-01';
+  })());
 
   ui.month = startOfMonth(todayDate());
   const occ = occurrencesForMonth(ui.month);
@@ -136,23 +144,36 @@ try {
   setView('accounts');
   ok('cuentas de ejemplo usan colores distintos', state.accounts.length >= 2 && !!state.accounts[0].color && state.accounts[0].color !== state.accounts[1].color, state.accounts.map(a => a.color).join(','));
   const seededOld = sanitizeState({ accounts: [{ id: 'a', name: 'Vieja', type: 'credito', initial: -100, limit: -5, color: '<script>' }] }).accounts[0];
-  ok('migración: crédito sin límite recibe límite por defecto y color inválido se limpia', seededOld.limit === DEFAULT_CREDIT_LIMIT && seededOld.color === '', JSON.stringify(seededOld));
+  ok('migración: crédito sin límite recibe límite por defecto y color inválido se limpia', seededOld.limit === DEFAULT_CREDIT_LIMIT && seededOld.color === '' && seededOld.statementDay === 0 && seededOld.paymentDay === 0, JSON.stringify(seededOld));
+  const seededDays = sanitizeState({ accounts: [
+    { id: 'c1', name: 'Tarjeta', type: 'credito', limit: 1000, statementDay: 20, paymentDay: 5 },
+    { id: 'c2', name: 'Mala', type: 'credito', limit: 1000, statementDay: 32, paymentDay: 'x' },
+    { id: 'c3', name: 'Banco', type: 'banco', statementDay: 10, paymentDay: 15 }
+  ] }).accounts;
+  ok('sanitizar conserva fechas válidas de crédito y descarta inválidas o de otros tipos', seededDays[0].statementDay === 20 && seededDays[0].paymentDay === 5 && seededDays[1].statementDay === 0 && seededDays[1].paymentDay === 0 && seededDays[2].statementDay === 0 && seededDays[2].paymentDay === 0, JSON.stringify(seededDays));
+  ok('tarjeta de crédito de ejemplo tiene fechas de corte y pago', seedCredit.statementDay === 20 && seedCredit.paymentDay === 5 && creditStatementDay(seedCredit) === 20 && creditPaymentDay(seedCredit) === 5, JSON.stringify(seedCredit));
 
   openAccountDialog();
   ok('diálogo de cuenta muestra selector de color y límite oculto para no crédito', document.querySelectorAll('#accColorGrid .acc-color-opt').length === Object.keys(ACCOUNT_COLORS).length && document.querySelector('#accLimitWrap').hidden && document.querySelector('#accColor').value === 'verde');
+  ok('fechas de corte y pago ocultas y deshabilitadas para no crédito', document.querySelector('#accCreditDatesWrap').hidden && document.querySelector('#accStatementDay').disabled && document.querySelector('#accPaymentDay').disabled);
   setVal('#accName', 'Tarjeta Viajes');
   setVal('#accType', 'credito');
   ok('al elegir crédito aparece el límite y el color cambia a vino', !document.querySelector('#accLimitWrap').hidden && document.querySelector('#accColor').value === 'vino' && document.querySelector('#accLimit').value === '50000' && document.querySelector('#accInitialLabel').textContent === 'Deuda inicial');
+  ok('al elegir crédito aparecen fechas de corte y pago habilitadas', !document.querySelector('#accCreditDatesWrap').hidden && !document.querySelector('#accStatementDay').disabled && !document.querySelector('#accPaymentDay').disabled);
   document.querySelector('#accColorGrid [data-acc-color="lavanda"]').click();
   setVal('#accInitial', '-1000');
   setVal('#accLimit', '25000');
+  setVal('#accStatementDay', '20');
+  setVal('#accPaymentDay', '5');
   await submitForm();
   const travel = state.accounts.find(a => a.name === 'Tarjeta Viajes');
-  ok('cuenta de crédito agregada con color y límite', !!travel && travel.type === 'credito' && travel.color === 'lavanda' && travel.limit === 25000 && closeEnough(creditLimitOf(travel), 25000), JSON.stringify(travel));
+  ok('cuenta de crédito agregada con color, límite y fechas', !!travel && travel.type === 'credito' && travel.color === 'lavanda' && travel.limit === 25000 && closeEnough(creditLimitOf(travel), 25000) && travel.statementDay === 20 && travel.paymentDay === 5, JSON.stringify(travel));
   ok('crédito disponible inicial = límite - deuda', !!travel && closeEnough(creditAvailable(travel), 24000), travel ? creditAvailable(travel) : 'sin cuenta');
   ok('modal de cuenta de crédito se cerró', document.querySelector('#modalRoot').hidden);
   const travelCard = document.querySelector('#viewContent .detail-panel');
   ok('tarjeta de crédito muestra límite y disponible', !!travelCard && travelCard.textContent.includes('Crédito disponible') && travelCard.textContent.includes(formatMoney(24000)) && travelCard.textContent.includes('Límite') && travelCard.textContent.includes(formatMoney(25000)) && !!travelCard.querySelector('.credit-progress'), travelCard ? travelCard.textContent : 'sin tarjeta');
+  const travelDates = travelCard ? travelCard.querySelector('.credit-dates') : null;
+  ok('detalle de tarjeta muestra fecha de corte y de pago', !!travelDates && travelDates.textContent.includes('Corte día 20') && travelDates.textContent.includes('Pago día 5'), travelDates ? travelDates.textContent : 'sin fechas');
   const travelIconColor = travelCard ? getComputedStyle(travelCard.querySelector('.type-icon')).color : '';
   ok('color personalizado se aplica al icono de la cuenta', travelIconColor === 'rgb(124, 92, 214)', travelIconColor);
 
@@ -164,6 +185,30 @@ try {
   ok('tarjeta de crédito rechaza límite cero', !document.querySelector('#modalRoot').hidden && /límite de crédito/i.test(document.querySelector('.form-error')?.textContent || ''), document.querySelector('.form-error')?.textContent || 'sin error');
   document.querySelector('[data-action="close-modal"]')?.click();
   await sleep(30);
+
+  openAccountDialog();
+  setVal('#accName', 'Crédito fechas inválidas');
+  setVal('#accType', 'credito');
+  setVal('#accLimit', '5000');
+  setVal('#accStatementDay', '32');
+  setVal('#accPaymentDay', '5');
+  await submitForm();
+  const cutBad = !document.querySelector('#modalRoot').hidden && /fecha de corte/i.test(document.querySelector('.form-error')?.textContent || '');
+  setVal('#accStatementDay', '20');
+  setVal('#accPaymentDay', '0');
+  await submitForm();
+  const payBad = !document.querySelector('#modalRoot').hidden && /fecha de pago/i.test(document.querySelector('.form-error')?.textContent || '');
+  ok('tarjeta rechaza fechas de corte y pago fuera de 1 a 31', cutBad && payBad && !state.accounts.some(a => a.name === 'Crédito fechas inválidas'), document.querySelector('.form-error')?.textContent || 'sin error');
+  setVal('#accStatementDay', '');
+  setVal('#accPaymentDay', '');
+  await submitForm();
+  const noDates = state.accounts.find(a => a.name === 'Crédito fechas inválidas');
+  ok('fechas de corte y pago son opcionales al crear crédito', !!noDates && noDates.statementDay === 0 && noDates.paymentDay === 0 && !!noDates && document.querySelector('#modalRoot').hidden, JSON.stringify(noDates));
+  if (noDates) {
+    state.accounts = state.accounts.filter(a => a.id !== noDates.id);
+    ui.selectedAccount = travel ? travel.id : 'all';
+    renderAll();
+  }
 
   if (travel) {
     openTransactionDialog();
@@ -198,12 +243,14 @@ try {
     ok('pago por transferencia a la tarjeta aumenta el crédito disponible', closeEnough(creditAvailable(travel), 24000) && closeEnough(accountBalance('acc-bank'), bankPrePay - 300), creditAvailable(travel) + ' / banco ' + accountBalance('acc-bank'));
 
     openAccountDialog(travel.id);
-    ok('editar cuenta precarga nombre, color y límite', document.querySelector('#accName').value === 'Tarjeta Viajes' && document.querySelector('#accColor').value === 'lavanda' && document.querySelector('#accLimit').value === '25000' && !document.querySelector('#accLimitWrap').hidden);
+    ok('editar cuenta precarga nombre, color, límite y fechas', document.querySelector('#accName').value === 'Tarjeta Viajes' && document.querySelector('#accColor').value === 'lavanda' && document.querySelector('#accLimit').value === '25000' && !document.querySelector('#accLimitWrap').hidden && !document.querySelector('#accCreditDatesWrap').hidden && document.querySelector('#accStatementDay').value === '20' && document.querySelector('#accPaymentDay').value === '5');
     setVal('#accName', 'Tarjeta Viajes Plus');
     document.querySelector('#accColorGrid [data-acc-color="coral"]').click();
     setVal('#accLimit', '30000');
+    setVal('#accStatementDay', '22');
+    setVal('#accPaymentDay', '8');
     await submitForm();
-    ok('editar cuenta actualiza nombre, color y límite sin perder movimientos', travel.name === 'Tarjeta Viajes Plus' && travel.color === 'coral' && travel.limit === 30000 && state.transactions.filter(t => t.accountId === travel.id).length === 2 && state.transactions.filter(t => t.toAccountId === travel.id).length === 1, JSON.stringify(travel));
+    ok('editar cuenta actualiza nombre, color, límite y fechas sin perder movimientos', travel.name === 'Tarjeta Viajes Plus' && travel.color === 'coral' && travel.limit === 30000 && travel.statementDay === 22 && travel.paymentDay === 8 && state.transactions.filter(t => t.accountId === travel.id).length === 2 && state.transactions.filter(t => t.toAccountId === travel.id).length === 1, JSON.stringify(travel));
     ok('editar límite recalcula el crédito disponible', closeEnough(creditAvailable(travel), 29000), creditAvailable(travel));
 
     setView('accounts');
@@ -591,6 +638,16 @@ try {
   renderAll();
   ok('calendario con celdas de pago', document.querySelectorAll('#viewContent .cal-day.has').length >= 1, document.querySelectorAll('#viewContent .cal-day.has').length);
   ok('leyenda de cuatro resúmenes', document.querySelectorAll('#viewContent .summary-tiles .tile').length === 4);
+  const cardMonthEvents = creditEventsForMonth(startOfMonth(todayDate()));
+  ok('eventos de tarjeta del mes incluyen corte y pago', cardMonthEvents.some(e => e.kind === 'cut' && e.account.id === 'acc-credit' && e.day === 20) && cardMonthEvents.some(e => e.kind === 'pay' && e.account.id === 'acc-credit' && e.day === 5), JSON.stringify(cardMonthEvents.map(e => e.kind + ':' + e.date)));
+  ok('calendario muestra corte y pago de la tarjeta con colores distintos', document.querySelectorAll('#viewContent .cal-day .dot.cut').length === 1 && document.querySelectorAll('#viewContent .cal-day .dot.pay').length === 1 && document.querySelector('#viewContent .calendar-head')?.textContent.includes('corte') && document.querySelector('#viewContent .calendar-head')?.textContent.includes('pago de tarjeta'), document.querySelectorAll('#viewContent .cal-day .dot.cut').length + ' / ' + document.querySelectorAll('#viewContent .cal-day .dot.pay').length);
+  const cutDayCell = [...document.querySelectorAll('#viewContent .cal-day')].find(el => (el.getAttribute('title') || '').includes('Corte de Tarjeta Oro'));
+  cutDayCell?.click();
+  await sleep(40);
+  const cutCard = document.querySelector('#viewContent .pay-card.credit-event.cut');
+  ok('al tocar el día de corte se muestra el evento de la tarjeta', !!cutCard && cutCard.textContent.includes('Corte de Tarjeta Oro') && cutCard.textContent.includes('día 20') && !!cutCard.querySelector('[data-action="edit-account"]'), cutCard ? cutCard.textContent : 'sin tarjeta');
+  document.querySelector('#viewContent [data-action="clear-day"]')?.click();
+  await sleep(40);
   const anyDay = document.querySelector('#viewContent .cal-day.has');
   anyDay?.click();
   await sleep(40);
@@ -624,6 +681,20 @@ try {
     await pRec;
     ok('pago programado eliminado', !state.recurrings.some(r => r.id === spotify.id));
   }
+
+  const savedRecurrings = state.recurrings.slice();
+  const savedAccountsForCalendar = state.accounts.slice();
+  state.recurrings = [];
+  ui.selectedDay = null;
+  renderAll();
+  ok('calendario sigue visible solo con fechas de tarjeta', !!document.querySelector('#viewContent .calendar-card') && document.querySelectorAll('#viewContent .cal-day .dot.cut').length === 1 && document.querySelectorAll('#viewContent .cal-day .dot.pay').length === 1, document.querySelectorAll('#viewContent .cal-day .dot.cut').length + ' / ' + document.querySelectorAll('#viewContent .cal-day .dot.pay').length);
+  state.accounts = state.accounts.filter(a => a.type !== 'credito');
+  renderAll();
+  ok('sin pagos ni fechas de tarjeta muestra estado vacío', !document.querySelector('#viewContent .calendar-card') && (document.querySelector('#viewContent .empty')?.textContent || '').includes('Sin pagos programados'), document.querySelector('#viewContent')?.textContent.slice(0, 80));
+  state.accounts = savedAccountsForCalendar;
+  state.recurrings = savedRecurrings;
+  ui.selectedDay = null;
+  renderAll();
 
   // ---------- reportes ----------
   ui.month = startOfMonth(todayDate());

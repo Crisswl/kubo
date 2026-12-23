@@ -5,6 +5,14 @@ Todos los cambios notables de Kubo se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Añadido
+
+- Fechas de corte y pago opcionales en tarjetas de crédito (día 1–31), con validación y ajuste al último día del mes cuando la fecha no existe.
+- Las fechas de corte y pago de cada tarjeta se repiten cada mes en el calendario de Pagos programados (ámbar para corte, azul para pago de tarjeta), con acceso directo para editar la tarjeta y resumen de próximas fechas en el detalle de la cuenta.
+- Pruebas funcionales para captura, edición, sanitización, validación y visualización en calendario de las fechas de tarjeta (245 en total).
+
 ## [1.0.0] - 2026-12-21
 
 Primera versión pública de Kubo.

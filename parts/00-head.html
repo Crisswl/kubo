@@ -461,6 +461,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .detail-hero .progress.credit-progress.over > span{background:linear-gradient(90deg,#ffb3b3,#ff7b85)}
 .detail-hero .credit-foot{color:rgba(255,255,255,.64)}
 .detail-hero .credit-foot .credit-val{color:#fff}
+.detail-hero .credit-dates{display:flex;flex-wrap:wrap;gap:6px 14px;padding-top:8px;margin-top:2px;border-top:1px solid rgba(255,255,255,.12);font-size:10.5px;color:rgba(255,255,255,.72)}
+.detail-hero .credit-dates strong{color:#fff;font-weight:700}
 .detail-chart{margin:10px -10px -2px;--chart-tone:#dcd9ee}
 .detail-chart.up{--chart-tone:#8fe6b8}
 .detail-chart.down{--chart-tone:#ff9fa6}
@@ -565,7 +567,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 
 /* ---------- recurring ---------- */
 .calendar-card{padding:17px}
-.calendar-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.calendar-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin-bottom:12px}
 .calendar-head h2{margin:0;font-size:14.5px;font-weight:700}
 .calendar-weekdays{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:5px}
 .calendar-weekdays span{text-align:center;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
@@ -585,9 +587,13 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .cal-day .damt{font-size:9.5px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal-day .damt.pending{color:var(--red)}
 .cal-day .damt.paid{color:var(--green)}
+.cal-day .damt.cut{color:var(--amber)}
+.cal-day .damt.pay{color:var(--acc-azul)}
 .cal-day .dots{display:flex;gap:3px;margin-top:auto}
 .cal-day .dot{width:5px;height:5px;border-radius:50%;background:var(--red)}
 .cal-day .dot.paid{background:var(--green)}
+.cal-day .dot.cut{background:var(--amber)}
+.cal-day .dot.pay{background:var(--acc-azul)}
 .summary-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0 18px}
 .tile{padding:13px 14px}
 .tile .label{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:700}
@@ -609,6 +615,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .badge.overdue{background:var(--red-soft);color:var(--red)}
 .badge.paid{background:var(--green-soft);color:var(--green)}
 .badge.freq{background:var(--panel-3);color:var(--ink-3)}
+.badge.cut{background:var(--amber-soft);color:var(--amber)}
+.badge.cardpay{background:var(--acc-azul-soft);color:var(--acc-azul)}
+.pay-card.credit-event .tx-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .pay-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:11px;color:var(--muted)}
 
 /* ---------- reports ---------- */
@@ -867,6 +876,8 @@ body[data-hero-colored="off"] .detail-hero .detail-title p,
 body[data-hero-colored="off"] .detail-hero .detail-period,
 body[data-hero-colored="off"] .detail-hero .credit-line,
 body[data-hero-colored="off"] .detail-hero .credit-foot{color:var(--muted)}
+body[data-hero-colored="off"] .detail-hero .credit-dates{color:var(--muted);border-top-color:var(--line)}
+body[data-hero-colored="off"] .detail-hero .credit-dates strong{color:var(--ink)}
 body[data-hero-colored="off"] .detail-hero .detail-change{background:var(--panel-3);color:var(--ink-2)}
 body[data-hero-colored="off"] .detail-hero .detail-change.up{color:#1c8a57}
 body[data-hero-colored="off"] .detail-hero .detail-change.down{color:#c0392b}
