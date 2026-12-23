@@ -270,12 +270,13 @@ function openAccountDialog(accountId = '') {
   const pay0 = existing ? creditPaymentDay(existing) : 0;
   const creditAttr = type0 === 'credito' ? '' : ' disabled';
   const logo0 = existing && validAccountLogo(existing.logo) ? existing.logo : '';
+  const logoSource0 = logo0 ? (existing.logoSource === 'site' ? 'site' : 'upload') : '';
   const bankUrl0 = existing ? (existing.bankUrl || '') : '';
   const brand0 = accountSupportsBrand(type0);
   const brandAttr = brand0 ? '' : ' disabled';
   openModal({
     title: isEdit ? 'Editar cuenta' : 'Agregar cuenta',
-    subtitle: isEdit ? 'Cambia el nombre, tipo, color, saldo inicial, imagen, URL del banco, límite o fechas de la tarjeta.' : 'Personaliza tu cuenta o tarjeta con nombre, color y saldo. Si es de crédito, define su límite y fechas de corte y pago.',
+    subtitle: isEdit ? 'Cambia el nombre, tipo, color, saldo inicial, límite, fechas de la tarjeta o su personalización.' : 'Personaliza tu cuenta o tarjeta con nombre, color y saldo. Si es de crédito, define su límite y fechas de corte y pago.',
     submitLabel: isEdit ? 'Guardar cambios' : 'Agregar cuenta',
     body: '<div class="form-grid">' +
       '<div class="field span-2"><label for="accName">Nombre</label><input class="input" id="accName" name="name" maxlength="60" placeholder="Ej. Cuenta principal" value="' + escapeHTML(existing ? existing.name : '') + '" required></div>' +
@@ -284,30 +285,33 @@ function openAccountDialog(accountId = '') {
       '</select></div>' +
       '<div class="field"><label for="accInitial" id="accInitialLabel">' + (type0 === 'credito' ? 'Deuda inicial' : 'Saldo inicial') + '</label><div class="amount-input"><span class="currency-tag">' + escapeHTML(getCurrency().symbol) + '</span><input class="input" id="accInitial" name="initial" type="number" step="0.01" value="' + escapeHTML(initial0) + '" required></div><span class="hint">Puede ser negativo.</span></div>' +
       '<div class="field span-2"><label id="accColorLabel">Color</label><div class="acc-color-grid" id="accColorGrid" role="group" aria-labelledby="accColorLabel">' + accountColorButtons(color0) + '</div><input type="hidden" id="accColor" name="color" value="' + escapeHTML(color0) + '"><span class="hint">Elige un color para distinguir la cuenta o tarjeta.</span></div>' +
-      '<div class="field span-2" id="accBrandWrap"' + (brand0 ? '' : ' hidden') + '>' +
-        '<label id="accBrandLabel">Imagen o icono del banco (opcional)</label>' +
-        '<div class="acc-brand-row">' +
-          '<div class="acc-brand-preview" id="accBrandPreview" aria-hidden="true">' + accountLogoHTML({ type: type0, logo: logo0, bankUrl: bankUrl0 }, 'lg', accountTypeInfo(type0).icon) + '</div>' +
-          '<div class="acc-brand-actions">' +
-            '<div class="acc-brand-btns"><button type="button" class="btn small" id="accImagePick"' + brandAttr + '>' + icon('image', 'sm') + ' <span id="accImagePickLabel">' + (logo0 ? 'Cambiar imagen' : 'Elegir imagen') + '</span></button>' +
-            '<button type="button" class="btn small" id="accImageRemove"' + (logo0 ? '' : ' hidden') + brandAttr + '>Quitar</button></div>' +
-            '<span class="hint">JPG, PNG, WebP o GIF (máx. 15 MB) · se recorta en cuadrado.</span>' +
-          '</div>' +
-        '</div>' +
-        '<label for="accBankUrl" style="margin-top:6px">URL del banco (opcional)</label>' +
-        '<input class="input" id="accBankUrl" name="bankUrl" type="url" maxlength="200" inputmode="url" placeholder="https://www.bbva.mx" value="' + escapeHTML(bankUrl0) + '"' + brandAttr + '>' +
-        '<span class="hint">Kubo funciona sin conexión: no descarga el logo del sitio. Si no subes una imagen, usa el dominio para mostrar un icono con las iniciales del banco.</span>' +
-        '<input type="file" id="accImageInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden' + brandAttr + '>' +
-        '<input type="hidden" id="accImageData" name="image" value="' + escapeHTML(logo0) + '"' + brandAttr + '>' +
-        '<span class="hint" id="accImageStatus" role="status"></span>' +
-      '</div>' +
       '<div class="field span-2" id="accLimitWrap"' + (type0 === 'credito' ? '' : ' hidden') + '><label for="accLimit">Límite de crédito</label><div class="amount-input"><span class="currency-tag">' + escapeHTML(getCurrency().symbol) + '</span><input class="input" id="accLimit" name="limit" type="number" min="0.01" step="0.01" placeholder="0.00" value="' + escapeHTML(limit0) + '"' + (type0 === 'credito' ? ' required' : '') + '></div><span class="hint">El crédito disponible es el límite menos la deuda. Los gastos lo reducen; los ingresos y pagos lo aumentan.</span></div>' +
       '<div class="field span-2" id="accCreditDatesWrap"' + (type0 === 'credito' ? '' : ' hidden') + '><div class="form-grid">' +
         '<div class="field"><label for="accStatementDay">Fecha de corte (opcional)</label><input class="input" id="accStatementDay" name="statementDay" type="number" min="1" max="31" step="1" placeholder="Ej. 20" value="' + escapeHTML(cut0 || '') + '"' + creditAttr + '></div>' +
         '<div class="field"><label for="accPaymentDay">Fecha de pago (opcional)</label><input class="input" id="accPaymentDay" name="paymentDay" type="number" min="1" max="31" step="1" placeholder="Ej. 5" value="' + escapeHTML(pay0 || '') + '"' + creditAttr + '></div>' +
       '</div><span class="hint">Día del mes (1–31). Se muestran cada mes en el calendario de Pagos programados; si el mes es más corto, se usa su último día.</span></div>' +
+      '<div class="field span-2" id="accBrandWrap"' + (brand0 ? '' : ' hidden') + '>' +
+        '<label id="accBrandLabel">Imagen o icono del banco (opcional)</label>' +
+        '<div class="acc-url-row">' +
+          '<input class="input" id="accBankUrl" name="bankUrl" type="url" maxlength="200" inputmode="url" placeholder="https://www.bbva.mx" value="' + escapeHTML(bankUrl0) + '"' + brandAttr + ' aria-label="URL del banco">' +
+          '<button type="button" class="btn small" id="accIconFetch"' + brandAttr + '>' + icon('search', 'sm') + ' Obtener icono</button>' +
+        '</div>' +
+        '<span class="hint">Escribe la URL del banco y pulsa «Obtener icono» (o guarda la cuenta) para descargar el icono de esa web. Es la única función que se conecta a internet y solo lo hace con el sitio que indiques. Sin conexión o si el sitio no tiene icono, se muestra un monograma con sus iniciales.</span>' +
+        '<div class="acc-brand-row">' +
+          '<div class="acc-brand-preview" id="accBrandPreview" aria-hidden="true">' + accountLogoHTML({ type: type0, logo: logo0, bankUrl: bankUrl0 }, 'lg', accountTypeInfo(type0).icon) + '</div>' +
+          '<div class="acc-brand-actions">' +
+            '<div class="acc-brand-btns"><button type="button" class="btn small" id="accImagePick"' + brandAttr + '>' + icon('image', 'sm') + ' <span id="accImagePickLabel">' + (logo0 && logoSource0 === 'upload' ? 'Cambiar imagen' : 'Elegir imagen') + '</span></button>' +
+            '<button type="button" class="btn small" id="accImageRemove"' + (logo0 ? '' : ' hidden') + brandAttr + '>Quitar</button></div>' +
+            '<span class="hint">O sube una imagen propia (JPG, PNG, WebP o GIF, máx. 15 MB); se recorta en cuadrado y tiene prioridad sobre el icono del sitio.</span>' +
+          '</div>' +
+        '</div>' +
+        '<input type="file" id="accImageInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden' + brandAttr + '>' +
+        '<input type="hidden" id="accImageData" name="image" value="' + escapeHTML(logo0) + '"' + brandAttr + '>' +
+        '<input type="hidden" id="accImageSource" name="imageSource" value="' + escapeHTML(logoSource0) + '"' + brandAttr + '>' +
+        '<span class="hint" id="accImageStatus" role="status"></span>' +
+      '</div>' +
       '</div>',
-    onSubmit: fd => {
+    onSubmit: async fd => {
       const name = String(fd.get('name') || '').trim();
       const type = String(fd.get('type') || 'efectivo');
       const initial = toNum(fd.get('initial'));
@@ -338,15 +342,33 @@ function openAccountDialog(accountId = '') {
         }
       }
       let logo = '';
+      let logoSource = '';
       let bankUrl = '';
       if (accountSupportsBrand(type)) {
         const rawLogo = String(fd.get('image') || '');
-        if (validAccountLogo(rawLogo)) logo = rawLogo;
+        if (validAccountLogo(rawLogo)) {
+          logo = rawLogo;
+          logoSource = String(fd.get('imageSource') || '') === 'site' ? 'site' : 'upload';
+        }
         const rawBankUrl = String(fd.get('bankUrl') || '').trim();
         if (rawBankUrl) {
           const normalizedUrl = normalizeBankUrl(rawBankUrl);
           if (!normalizedUrl) return 'Escribe una URL de banco válida (por ejemplo, https://www.bbva.mx).';
           bankUrl = normalizedUrl;
+        }
+        if (bankUrl) {
+          const customLogo = logoSource === 'upload' && !!logo;
+          const needsSiteIcon = !customLogo && (!logo || iconFetchedUrl !== bankUrl);
+          if (needsSiteIcon) {
+            const got = await fetchSiteIconFor(bankUrl, false);
+            if (got && imageData && validAccountLogo(imageData.value)) {
+              logo = imageData.value;
+              logoSource = 'site';
+            } else if (logoSource === 'site' && iconFetchedUrl !== bankUrl) {
+              logo = '';
+              logoSource = '';
+            }
+          }
         }
       }
       const roundedInitial = Math.round(initial * 100) / 100;
@@ -359,12 +381,13 @@ function openAccountDialog(accountId = '') {
         existing.statementDay = statementDay;
         existing.paymentDay = paymentDay;
         existing.logo = logo;
+        existing.logoSource = logoSource;
         existing.bankUrl = bankUrl;
         saveState();
         renderAll();
         showToast('Cuenta actualizada');
       } else {
-        const created = { id: uid('acc'), name, type, initial: roundedInitial, color, limit, statementDay, paymentDay, logo, bankUrl };
+        const created = { id: uid('acc'), name, type, initial: roundedInitial, color, limit, statementDay, paymentDay, logo, logoSource, bankUrl };
         state.accounts.push(created);
         ui.selectedAccount = created.id;
         ui.view = 'accounts';
@@ -388,11 +411,19 @@ function openAccountDialog(accountId = '') {
   const bankUrlInput = $('#accBankUrl');
   const imageInput = $('#accImageInput');
   const imageData = $('#accImageData');
+  const imageSource = $('#accImageSource');
   const imagePick = $('#accImagePick');
   const imagePickLabel = $('#accImagePickLabel');
   const imageRemove = $('#accImageRemove');
   const imageStatus = $('#accImageStatus');
+  const fetchBtn = $('#accIconFetch');
   const initialLabel = $('#accInitialLabel');
+  let iconFetchedUrl = logoSource0 === 'site' ? normalizeBankUrl(bankUrl0) : '';
+  let iconFetchPromise = null;
+  let iconFetchPromiseUrl = '';
+  let iconFetchSeq = 0;
+  let iconFetching = false;
+  const setStatus = msg => { if (imageStatus) imageStatus.textContent = msg; };
   const refreshBrandPreview = () => {
     if (!brandPreview) return;
     const draft = { type: typeSel ? typeSel.value : type0, logo: imageData ? imageData.value : '', bankUrl: bankUrlInput ? bankUrlInput.value : '' };
@@ -400,32 +431,129 @@ function openAccountDialog(accountId = '') {
   };
   const refreshImageControls = () => {
     const has = !!(imageData && validAccountLogo(imageData.value));
-    if (imagePickLabel) imagePickLabel.textContent = has ? 'Cambiar imagen' : 'Elegir imagen';
+    const fromSite = !!imageSource && imageSource.value === 'site' && has;
+    if (imagePickLabel) imagePickLabel.textContent = has ? (fromSite ? 'Cambiar por imagen propia' : 'Cambiar imagen') : 'Elegir imagen';
     if (imageRemove) imageRemove.hidden = !has;
     refreshBrandPreview();
+  };
+  const fetchSiteIconFor = (rawUrl, manual) => {
+    const targetUrl = normalizeBankUrl(rawUrl);
+    if (!targetUrl) {
+      if (manual) setStatus('Escribe primero una URL de banco válida.');
+      return Promise.resolve(false);
+    }
+    const currentLogo = imageData ? imageData.value : '';
+    const currentSource = imageSource ? imageSource.value : '';
+    if (!manual && currentSource === 'upload' && validAccountLogo(currentLogo)) return Promise.resolve(false);
+    if (!manual && currentSource === 'site' && iconFetchedUrl === targetUrl && validAccountLogo(currentLogo)) return Promise.resolve(false);
+    if (iconFetchPromise && iconFetchPromiseUrl === targetUrl) return iconFetchPromise;
+    const seq = ++iconFetchSeq;
+    const host = bankUrlHost(targetUrl) || targetUrl;
+    iconFetching = true;
+    setStatus('Buscando icono en ' + host + '…');
+    if (fetchBtn) fetchBtn.disabled = true;
+    const p = (async () => {
+      try {
+        const data = await requestSiteIcon(targetUrl);
+        if (seq !== iconFetchSeq) return false;
+        if (!validAccountLogo(data)) throw new Error('El sitio no devolvió un icono válido.');
+        if (imageData) imageData.value = data;
+        if (imageSource) imageSource.value = 'site';
+        iconFetchedUrl = targetUrl;
+        setStatus('Icono obtenido de ' + host + '.');
+        refreshImageControls();
+        return true;
+      } catch (err) {
+        if (seq !== iconFetchSeq) return false;
+        const message = err && err.message ? err.message : 'No se pudo obtener el icono del sitio.';
+        const keepsCustom = currentSource === 'upload' && validAccountLogo(currentLogo);
+        setStatus(message + (keepsCustom ? ' Se conservará la imagen actual.' : ' Se usará el monograma con las iniciales.'));
+        return false;
+      } finally {
+        if (seq === iconFetchSeq) {
+          iconFetching = false;
+          if (fetchBtn) fetchBtn.disabled = !(typeSel ? accountSupportsBrand(typeSel.value) : true);
+        }
+      }
+    })();
+    iconFetchPromise = p;
+    iconFetchPromiseUrl = targetUrl;
+    p.then(() => { if (iconFetchPromise === p) { iconFetchPromise = null; iconFetchPromiseUrl = ''; } });
+    return p;
   };
   if (imagePick && imageInput) imagePick.addEventListener('click', () => imageInput.click());
   if (imageInput) imageInput.addEventListener('change', async () => {
     const file = imageInput.files && imageInput.files[0];
     if (!file) return;
-    if (imageStatus) imageStatus.textContent = 'Procesando imagen…';
+    setStatus('Procesando imagen…');
     try {
       const data = await fileToAccountLogo(file);
+      iconFetchSeq++;
+      iconFetching = false;
+      iconFetchPromise = null;
+      iconFetchPromiseUrl = '';
       if (imageData) imageData.value = data;
-      if (imageStatus) imageStatus.textContent = 'Imagen lista.';
+      if (imageSource) imageSource.value = 'upload';
+      iconFetchedUrl = '';
+      setStatus('Imagen lista.');
+      if (fetchBtn) fetchBtn.disabled = false;
       refreshImageControls();
     } catch (err) {
-      if (imageStatus) imageStatus.textContent = err && err.message ? err.message : 'No se pudo cargar la imagen.';
+      setStatus(err && err.message ? err.message : 'No se pudo cargar la imagen.');
     }
     imageInput.value = '';
   });
   if (imageRemove) imageRemove.addEventListener('click', () => {
+    iconFetchSeq++;
+    iconFetching = false;
+    iconFetchPromise = null;
+    iconFetchPromiseUrl = '';
     if (imageData) imageData.value = '';
-    if (imageStatus) imageStatus.textContent = '';
+    if (imageSource) imageSource.value = '';
+    iconFetchedUrl = '';
+    setStatus('Imagen quitada.');
+    if (fetchBtn) fetchBtn.disabled = !(typeSel ? accountSupportsBrand(typeSel.value) : true);
     refreshImageControls();
   });
   if (imageData) imageData.addEventListener('input', refreshImageControls);
-  if (bankUrlInput) bankUrlInput.addEventListener('input', refreshBrandPreview);
+  if (bankUrlInput) {
+    bankUrlInput.addEventListener('input', refreshBrandPreview);
+    bankUrlInput.addEventListener('change', () => {
+      refreshBrandPreview();
+      const norm = normalizeBankUrl(bankUrlInput.value);
+      const currentLogo = imageData ? imageData.value : '';
+      const currentSource = imageSource ? imageSource.value : '';
+      if (currentSource === 'upload' && validAccountLogo(currentLogo)) return;
+      if (!norm) {
+        if (currentSource === 'site') {
+          iconFetchSeq++;
+          iconFetching = false;
+          iconFetchPromise = null;
+          iconFetchPromiseUrl = '';
+          if (imageData) imageData.value = '';
+          if (imageSource) imageSource.value = '';
+          iconFetchedUrl = '';
+          setStatus('Escribe una URL para buscar el icono del banco.');
+          if (fetchBtn) fetchBtn.disabled = !(typeSel ? accountSupportsBrand(typeSel.value) : true);
+          refreshImageControls();
+        }
+        return;
+      }
+      if (currentSource === 'site' && iconFetchedUrl === norm && validAccountLogo(currentLogo)) return;
+      if (currentSource === 'site' && iconFetchedUrl !== norm) {
+        iconFetchSeq++;
+        iconFetching = false;
+        iconFetchPromise = null;
+        iconFetchPromiseUrl = '';
+        if (imageData) imageData.value = '';
+        if (imageSource) imageSource.value = '';
+        iconFetchedUrl = '';
+        refreshImageControls();
+      }
+      fetchSiteIconFor(norm, false);
+    });
+  }
+  if (fetchBtn) fetchBtn.addEventListener('click', () => { fetchSiteIconFor(bankUrlInput ? bankUrlInput.value : '', true); });
   let colorTouched = !!(existing && existing.color);
   const selectColor = key => {
     if (!ACCOUNT_COLORS[key] || !colorInput) return;
@@ -457,12 +585,20 @@ function openAccountDialog(accountId = '') {
     if (statementInput) statementInput.disabled = !isCredit;
     if (paymentInput) paymentInput.disabled = !isCredit;
     const supportsBrand = accountSupportsBrand(type);
+    if (!supportsBrand && iconFetching) {
+      iconFetchSeq++;
+      iconFetching = false;
+      iconFetchPromise = null;
+      iconFetchPromiseUrl = '';
+    }
     if (brandWrap) brandWrap.hidden = !supportsBrand;
     if (bankUrlInput) bankUrlInput.disabled = !supportsBrand;
     if (imageInput) imageInput.disabled = !supportsBrand;
     if (imageData) imageData.disabled = !supportsBrand;
+    if (imageSource) imageSource.disabled = !supportsBrand;
     if (imagePick) imagePick.disabled = !supportsBrand;
     if (imageRemove) imageRemove.disabled = !supportsBrand;
+    if (fetchBtn) fetchBtn.disabled = !supportsBrand || iconFetching;
     refreshBrandPreview();
     if (initialLabel) initialLabel.textContent = isCredit ? 'Deuda inicial' : 'Saldo inicial';
     if (!colorTouched) selectColor(ACCOUNT_DEFAULT_COLORS[type] || 'grafito');

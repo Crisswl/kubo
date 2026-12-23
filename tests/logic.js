@@ -18,12 +18,12 @@ const setVal = (sel, value) => {
   el.dispatchEvent(new Event('change', { bubbles: true }));
   return true;
 };
-const makeTestPng = () => {
+const makeTestPng = (color = '#1464a5') => {
   const c = document.createElement('canvas');
   c.width = 8;
   c.height = 8;
   const g = c.getContext('2d');
-  g.fillStyle = '#1464a5';
+  g.fillStyle = color;
   g.fillRect(0, 0, 8, 8);
   return c.toDataURL('image/png');
 };
@@ -190,21 +190,48 @@ try {
 
   // ---------- imagen/logo y URL del banco en tarjetas ----------
   const testLogo = makeTestPng();
+  const testSiteLogo = makeTestPng('#0b4ea2');
+  let siteFetchCalls = [];
+  let siteFetchResult = null;
+  window.__KUBO_FETCH_SITE_ICON__ = async url => {
+    siteFetchCalls.push(url);
+    if (typeof siteFetchResult === 'string') return siteFetchResult;
+    throw new Error('Sin conexión de prueba');
+  };
   const brandSan = sanitizeState({ accounts: [
     { id: 'b1', name: 'Crédito', type: 'credito', limit: 1000, logo: testLogo, bankUrl: 'bbva.mx' },
-    { id: 'b2', name: 'Débito', type: 'banco', logo: testLogo, bankUrl: 'https://www.santander.com.mx/tarjetas' },
+    { id: 'b2', name: 'Débito', type: 'banco', logo: testLogo, logoSource: 'site', bankUrl: 'https://www.santander.com.mx/tarjetas' },
     { id: 'b3', name: 'Efectivo', type: 'efectivo', logo: testLogo, bankUrl: 'bbva.mx' },
-    { id: 'b4', name: 'Mal', type: 'credito', limit: 1000, logo: 'javascript:alert(1)', bankUrl: 'javascript:alert(1)' }
+    { id: 'b4', name: 'Mal', type: 'credito', limit: 1000, logo: 'javascript:alert(1)', logoSource: 'site', bankUrl: 'javascript:alert(1)' }
   ] }).accounts;
-  ok('sanitizar conserva logo y URL de banco solo en crédito y banco', brandSan[0].logo === testLogo && brandSan[0].bankUrl === 'https://bbva.mx/' && brandSan[1].logo === testLogo && brandSan[1].bankUrl === 'https://www.santander.com.mx/tarjetas' && brandSan[2].logo === '' && brandSan[2].bankUrl === '' && brandSan[3].logo === '' && brandSan[3].bankUrl === '', JSON.stringify(brandSan.map(a => [a.type, !!a.logo, a.bankUrl])));
+  ok('sanitizar conserva logo y URL de banco solo en crédito y banco', brandSan[0].logo === testLogo && brandSan[0].logoSource === 'upload' && brandSan[0].bankUrl === 'https://bbva.mx/' && brandSan[1].logo === testLogo && brandSan[1].logoSource === 'site' && brandSan[1].bankUrl === 'https://www.santander.com.mx/tarjetas' && brandSan[2].logo === '' && brandSan[2].logoSource === '' && brandSan[2].bankUrl === '' && brandSan[3].logo === '' && brandSan[3].logoSource === '' && brandSan[3].bankUrl === '', JSON.stringify(brandSan.map(a => [a.type, !!a.logo, a.logoSource, a.bankUrl])));
+  let httpIconRejected = false;
+  try { await requestSiteIcon('http://bbva.mx'); } catch (_) { httpIconRejected = true; }
+  ok('solicitar icono rechaza URLs sin HTTPS', httpIconRejected);
+  let invalidIconRejected = false;
+  siteFetchResult = 'no-es-una-imagen';
+  try { await requestSiteIcon('https://bbva.mx'); } catch (_) { invalidIconRejected = true; }
+  ok('solicitar icono rechaza respuestas que no son imágenes', invalidIconRejected && siteFetchCalls.indexOf('https://bbva.mx/') !== -1, siteFetchCalls.join(','));
+  siteFetchResult = testSiteLogo;
+  const fetchedDirect = await requestSiteIcon('www.bbva.mx');
+  ok('solicitar icono devuelve el icono válido del sitio', fetchedDirect === testSiteLogo);
+  siteFetchResult = null;
+  siteFetchCalls = [];
   ok('URL de banco se normaliza y rechaza esquemas no seguros', normalizeBankUrl('www.bbva.mx') === 'https://www.bbva.mx/' && normalizeBankUrl('http://banorte.com') === 'http://banorte.com/' && normalizeBankUrl('ftp://bbva.mx') === '' && normalizeBankUrl('javascript:alert(1)') === '' && normalizeBankUrl('hola') === '' && normalizeBankUrl('') === '', [normalizeBankUrl('www.bbva.mx'), normalizeBankUrl('hola')].join(' / '));
   ok('marca del banco genera iniciales y color desde el dominio', accountBrandInitials({ bankUrl: 'https://www.bbva.mx' }) === 'BB' && bankBrandColor({ bankUrl: 'https://www.bbva.mx' }) === '#1464a5' && accountBrandInitials({ bankUrl: 'https://www.santander.com.mx' }) === 'SA' && accountBrandInitials({ bankUrl: 'https://fondos.example.com' }) === 'FO' && accountBrandInitials({ bankUrl: '' }) === '', accountBrandInitials({ bankUrl: 'https://fondos.example.com' }));
   ok('logo de cuenta prioriza imagen sobre monograma y usa icono por defecto', accountLogoHTML({ type: 'credito', logo: testLogo, bankUrl: 'https://www.bbva.mx' }, 'lg').includes('<img src="' + testLogo + '"') && accountLogoHTML({ type: 'credito', logo: '', bankUrl: 'https://www.bbva.mx' }, 'lg').includes('>BB<') && accountLogoHTML({ type: 'credito', logo: '', bankUrl: '' }, 'lg').includes('<svg'));
 
   openAccountDialog(travel.id);
-  ok('editar tarjeta muestra sección de imagen y URL del banco', !document.querySelector('#accBrandWrap').hidden && !document.querySelector('#accBankUrl').disabled && !document.querySelector('#accImagePick').disabled && !!document.querySelector('#accBrandPreview .icon'));
+  const dialogFields = [...document.querySelectorAll('#modalForm .form-grid > .field')];
+  const brandIndex = dialogFields.findIndex(f => f.id === 'accBrandWrap');
+  const datesIndex = dialogFields.findIndex(f => f.id === 'accCreditDatesWrap');
+  const colorIndex = dialogFields.findIndex(f => f.querySelector('#accColorGrid'));
+  ok('personalización del banco queda al final del formulario', brandIndex === dialogFields.length - 1 && brandIndex > datesIndex && brandIndex > colorIndex && document.querySelector('#accBrandWrap').nextElementSibling === null, dialogFields.map(f => f.id || f.querySelector('label')?.textContent).join(' | '));
+  ok('editar tarjeta muestra sección de imagen y URL del banco', !document.querySelector('#accBrandWrap').hidden && !document.querySelector('#accBankUrl').disabled && !document.querySelector('#accImagePick').disabled && !!document.querySelector('#accIconFetch') && !document.querySelector('#accIconFetch').disabled && !!document.querySelector('#accBrandPreview .icon'));
+  siteFetchCalls = [];
   setVal('#accBankUrl', 'https://www.bbva.mx');
-  ok('URL del banco actualiza la vista previa con iniciales', document.querySelector('#accBrandPreview .acc-logo-mono')?.textContent === 'BB');
+  await sleep(30);
+  ok('URL del banco actualiza la vista previa con iniciales si no hay icono', document.querySelector('#accBrandPreview .acc-logo-mono')?.textContent === 'BB' && siteFetchCalls.length === 1 && siteFetchCalls[0] === 'https://www.bbva.mx/' && /Sin conexión de prueba/.test(document.querySelector('#accImageStatus')?.textContent || ''), siteFetchCalls.join(',') + ' :: ' + (document.querySelector('#accImageStatus')?.textContent || ''));
   setVal('#accImageData', testLogo);
   ok('imagen cargada se muestra en la vista previa y permite quitarla', document.querySelector('#accBrandPreview img')?.getAttribute('src') === testLogo && !document.querySelector('#accImageRemove').hidden);
   await submitForm();
@@ -225,6 +252,42 @@ try {
   await submitForm();
   ok('guardar sin imagen usa el monograma de la nueva URL', travel.logo === '' && travel.bankUrl === 'https://www.santander.com.mx/' && document.querySelector('#viewContent .account-logo .acc-logo-mono')?.textContent === 'SA' && document.querySelector('#sideAccounts .side-account[data-id="' + travel.id + '"] .acc-logo-mono')?.textContent === 'SA', JSON.stringify({ logo: travel.logo, bankUrl: travel.bankUrl }));
 
+  // ---------- descarga del icono del sitio (simulada) ----------
+  openAccountDialog(travel.id);
+  siteFetchResult = testSiteLogo;
+  siteFetchCalls = [];
+  setVal('#accBankUrl', 'https://www.bbva.mx');
+  await sleep(40);
+  ok('al escribir la URL se descarga y muestra el icono del sitio', document.querySelector('#accBrandPreview img')?.getAttribute('src') === testSiteLogo && document.querySelector('#accImageData').value === testSiteLogo && document.querySelector('#accImageSource').value === 'site' && siteFetchCalls.length === 1 && siteFetchCalls[0] === 'https://www.bbva.mx/' && /Icono obtenido/.test(document.querySelector('#accImageStatus')?.textContent || ''), siteFetchCalls.join(',') + ' :: ' + (document.querySelector('#accImageStatus')?.textContent || ''));
+  await submitForm();
+  ok('editar tarjeta guarda el icono descargado como sitio', travel.logo === testSiteLogo && travel.logoSource === 'site' && travel.bankUrl === 'https://www.bbva.mx/', JSON.stringify({ source: travel.logoSource, bankUrl: travel.bankUrl }));
+  setView('accounts');
+  ok('icono del sitio se muestra en el detalle y la barra lateral', !!document.querySelector('#viewContent .detail-panel .account-logo img[src="' + testSiteLogo + '"]') && !!document.querySelector('#sideAccounts .side-account[data-id="' + travel.id + '"] .side-acc-icon img[src="' + testSiteLogo + '"]'));
+
+  openAccountDialog(travel.id);
+  setVal('#accImageData', testLogo);
+  setVal('#accImageSource', 'upload');
+  siteFetchCalls = [];
+  setVal('#accBankUrl', 'https://www.santander.com.mx');
+  await sleep(30);
+  ok('la imagen propia tiene prioridad y no se reemplaza al cambiar la URL', siteFetchCalls.length === 0 && document.querySelector('#accImageData').value === testLogo && document.querySelector('#accImageSource').value === 'upload' && document.querySelector('#accBrandPreview img')?.getAttribute('src') === testLogo, siteFetchCalls.join(','));
+  siteFetchResult = testSiteLogo;
+  document.querySelector('#accIconFetch').click();
+  await sleep(40);
+  ok('el botón Obtener icono reemplaza la imagen propia por el icono del sitio', document.querySelector('#accImageData').value === testSiteLogo && document.querySelector('#accImageSource').value === 'site' && siteFetchCalls.length === 1 && siteFetchCalls[0] === 'https://www.santander.com.mx/');
+  closeModal(false);
+  await sleep(20);
+
+  openAccountDialog(travel.id);
+  document.querySelector('#accImageRemove').click();
+  siteFetchResult = testSiteLogo;
+  siteFetchCalls = [];
+  const urlInputNoChange = document.querySelector('#accBankUrl');
+  urlInputNoChange.value = 'https://www.bbva.mx';
+  urlInputNoChange.dispatchEvent(new Event('input', { bubbles: true }));
+  await submitForm(220);
+  ok('al guardar con URL sin icono se descarga el icono automáticamente', travel.logo === testSiteLogo && travel.logoSource === 'site' && travel.bankUrl === 'https://www.bbva.mx/' && siteFetchCalls.length === 1, siteFetchCalls.join(',') + ' :: ' + JSON.stringify({ logo: (travel.logo || '').slice(0, 24), source: travel.logoSource }));
+
   openAccountDialog(travel.id);
   setVal('#accType', 'banco');
   ok('cuenta de banco (débito) también muestra imagen y URL del banco', !document.querySelector('#accBrandWrap').hidden && !document.querySelector('#accBankUrl').disabled);
@@ -232,6 +295,7 @@ try {
   ok('cuenta no bancaria oculta y deshabilita imagen y URL del banco', document.querySelector('#accBrandWrap').hidden && document.querySelector('#accBankUrl').disabled && document.querySelector('#accImageData').disabled && document.querySelector('#accImagePick').disabled);
   document.querySelector('[data-action="close-modal"]')?.click();
   await sleep(30);
+  delete window.__KUBO_FETCH_SITE_ICON__;
 
   openAccountDialog();
   setVal('#accName', 'Crédito sin límite');

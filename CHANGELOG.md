@@ -11,8 +11,10 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 - Fechas de corte y pago opcionales en tarjetas de crédito (día 1–31), con validación y ajuste al último día del mes cuando la fecha no existe.
 - Las fechas de corte y pago de cada tarjeta se repiten cada mes en el calendario de Pagos programados (ámbar para corte, azul para pago de tarjeta), con acceso directo para editar la tarjeta y resumen de próximas fechas en el detalle de la cuenta.
-- Imagen o icono del banco en tarjetas de crédito y cuentas de tipo banco (débito): permite subir una imagen propia (JPG, PNG, WebP o GIF) o indicar la URL del banco para mostrar un monograma con sus iniciales y color. Se muestra en el detalle de la cuenta y en la barra lateral. La URL solo se guarda como referencia: Kubo no descarga nada de internet.
-- Pruebas funcionales para captura, edición, sanitización, validación y visualización en calendario de las fechas de tarjeta, y para imagen/URL del banco en cuentas y tarjetas (267 en total).
+- Imagen o icono del banco en tarjetas de crédito y cuentas de tipo banco (débito): permite subir una imagen propia (JPG, PNG, WebP o GIF) o indicar la URL del banco para descargar el icono de su sitio web (con respaldo de monograma de iniciales si no hay conexión o el sitio no ofrece icono). La descarga es opcional, directa al dominio indicado por HTTPS y con sesión efímera; es la única conexión a internet de la app. Se muestra en el detalle de la cuenta y en la barra lateral.
+- La personalización del banco (URL, icono o imagen) aparece al final del formulario de la cuenta, después del límite y las fechas de la tarjeta.
+- Pruebas funcionales para captura, edición, sanitización, validación y visualización en calendario de las fechas de tarjeta, y para imagen/URL del banco, descarga simulada del icono del sitio y prioridad de la imagen propia (277 en total).
+- Documentos legales actualizados a la versión 1.2 (23 de diciembre de 2026) para reflejar la descarga opcional del icono del banco; la app solicita una nueva aceptación.
 
 ### Cambiado
 

@@ -7,7 +7,7 @@
 [![Plataforma](https://img.shields.io/badge/macOS-13%2B-black.svg?logo=apple)](#requisitos-del-sistema)
 [![Stack](https://img.shields.io/badge/Swift-WKWebView-orange.svg?logo=swift)](#tecnolog%C3%ADa)
 
-Kubo es una aplicación **gratuita y de código abierto** para llevar tus finanzas personales en tu Mac sin cuentas, sin nube y sin conexión a internet. Tus datos se guardan cifrados en tu equipo con AES-256-GCM y puedes proteger la app con un PIN.
+Kubo es una aplicación **gratuita y de código abierto** para llevar tus finanzas personales en tu Mac sin cuentas, sin nube y sin conexión a internet salvo la descarga opcional del icono del banco que tú indiques. Tus datos se guardan cifrados en tu equipo con AES-256-GCM y puedes proteger la app con un PIN.
 
 > **Nota sobre la tecnología:** Kubo **no está hecha en React, Electron ni Tauri**. Es una app nativa de macOS escrita en **Swift** con un contenedor `WKWebView` y la interfaz en HTML, CSS y JavaScript estándar (sin dependencias npm ni paso de transpilación). Por eso la distribución actual es solo para **macOS**; Windows no está soportado.
 
@@ -42,10 +42,10 @@ Kubo es una aplicación **gratuita y de código abierto** para llevar tus finanz
 
 ## Características principales
 
-- **100 % local y offline:** sin registro, sin telemetría, sin analítica, sin publicidad y sin conexión bancaria. La app no tiene acceso a la red.
+- **Local y offline por defecto:** sin registro, sin telemetría, sin analítica, sin publicidad y sin conexión bancaria. La app no usa la red salvo la descarga opcional del icono del sitio del banco que tú solicites (petición HTTPS directa con sesión efímera).
 - **Cifrado en reposo:** los datos se guardan en `data.enc` con AES-256-GCM (CryptoKit); la clave local se crea con `SecRandomCopyBytes` y permisos `0600`.
 - **PIN y bloqueo:** PIN opcional de 4 a 8 dígitos con sal y PBKDF2-HMAC-SHA-256 (210 000 iteraciones), bloqueo automático, bloqueo al ocultar y ocultamiento al perder el foco.
-- **Cuentas y grupos:** efectivo, banco, crédito, ahorro e inversión; saldos iniciales, colores, límite de crédito, saldo neto consolidado e imagen o icono de banco en tarjetas y cuentas bancarias (imagen propia o iniciales derivadas del dominio, sin descargar nada de internet).
+- **Cuentas y grupos:** efectivo, banco, crédito, ahorro e inversión; saldos iniciales, colores, límite de crédito, fechas de corte y pago, saldo neto consolidado e imagen o icono de banco en tarjetas y cuentas bancarias. Puedes subir una imagen propia o indicar la URL del banco para descargar el icono de su web (con monograma de iniciales como respaldo si no hay conexión o el sitio no ofrece icono); la personalización aparece al final del formulario de la cuenta.
 - **Movimientos:** gastos, ingresos y transferencias con categorías, contactos/beneficiarios, notas, fechas, búsqueda, filtros y agrupación por mes o por día.
 - **Gráfica y panel:** evolución del saldo, tarjetas de resumen, selector de periodo y pestañas Resumen/Movimientos.
 - **Presupuestos, pagos programados e informes:** límites mensuales por categoría, suscripciones y pagos mensuales/anuales, y reportes por categoría.
@@ -61,7 +61,7 @@ Kubo es una aplicación **gratuita y de código abierto** para llevar tus finanz
 ### Para usar la app
 
 - macOS 13 Ventura o posterior (Apple Silicon o Intel).
-- No requiere conexión a internet.
+- No requiere conexión a internet; solo se conecta al sitio del banco si decides descargar su icono.
 - Espacio libre mínimo: ~15 MB.
 
 ### Para desarrollar o compilar
@@ -177,7 +177,7 @@ Scripts de conveniencia (no requieren `npm install`):
 ```bash
 npm run lint          # valida Info.plist, package.json y la sintaxis de JS y pruebas
 npm run build         # equivale a ./build.sh
-npm test              # ejecuta la suite funcional de 267 pruebas en un directorio temporal
+npm test              # ejecuta la suite funcional de 277 pruebas en un directorio temporal
 npm run package:dmg   # compila y genera dist/Kubo-1.0.0.dmg + dist/SHA256SUMS.txt
 ```
 
@@ -191,7 +191,7 @@ KUBO_DATA_DIR="$TMP" KUBO_TEST_JS="$PWD/tests/logic.js" KUBO_TEST_QUIT=1 \
   ./build/Kubo.app/Contents/MacOS/Kubo 2>&1 | grep -E "TEST_RESULT|TEST_ERROR"
 ```
 
-El resultado esperado es `total=267, passed=267, failed=[]`. `npm test` hace lo mismo y devuelve un código de salida distinto de cero si falla alguna prueba.
+El resultado esperado es `total=277, passed=277, failed=[]`. `npm test` hace lo mismo y devuelve un código de salida distinto de cero si falla alguna prueba.
 
 ### Datos de la app
 
@@ -210,7 +210,7 @@ Kubo guarda sus datos en `~/Library/Application Support/Kubo/` (`data.enc` y `.k
 | `parts/20-accounts-movements.js` | Cuentas, movimientos, contactos y gráfica. |
 | `parts/25-budgets.js`, `30-recurring.js`, `35-reports.js` | Presupuestos, pagos programados e informes. |
 | `parts/40-settings-lock.js`, `45-legal.js`, `50-boot.js` | Ajustes, PIN/bloqueo, documentos legales y arranque. |
-| `tests/logic.js` | Suite funcional de 267 pruebas. |
+| `tests/logic.js` | Suite funcional de 277 pruebas. |
 | `build.sh` | Compilación y firma ad hoc. |
 | `scripts/make-dmg.sh` | Empaquetado `.dmg` y generación de `SHA256SUMS.txt`. |
 | `scripts/install.sh` | Instalador para terminal: descarga la Release, verifica el SHA-256 e instala `Kubo.app`. |
@@ -224,7 +224,7 @@ Kubo guarda sus datos en `~/Library/Application Support/Kubo/` (`data.enc` y `.k
 
 ## Privacidad y seguridad
 
-- **Privacidad:** Kubo funciona sin conexión y **no recopila, transmite ni vende datos personales**. Consulta [PRIVACY.md](PRIVACY.md) y el apartado de privacidad de [PRIVACIDAD-Y-ACCESIBILIDAD.md](PRIVACIDAD-Y-ACCESIBILIDAD.md).
+- **Privacidad:** Kubo funciona de forma local (solo descarga el icono del banco que tú indiques) y **no recopila, transmite ni vende datos personales**. Consulta [PRIVACY.md](PRIVACY.md) y el apartado de privacidad de [PRIVACIDAD-Y-ACCESIBILIDAD.md](PRIVACIDAD-Y-ACCESIBILIDAD.md).
 - **Seguridad:** para reportar vulnerabilidades de forma privada, sigue [SECURITY.md](SECURITY.md). No abras issues públicos con detalles explotables.
 - **Términos y licencia:** el uso de la app se rige por [TERMS.md](TERMS.md); el código se distribuye bajo [MIT](LICENSE).
 - **Terceros:** Kubo no incluye dependencias de terceros empaquetadas; consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

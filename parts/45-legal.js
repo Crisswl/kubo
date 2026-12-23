@@ -12,7 +12,7 @@ const LEGAL_DOCS = [
     html: '<h4>1. Aceptación</h4>' +
       '<p>Al usar Kubo aceptas estos Términos y condiciones, el Aviso de privacidad y el EULA. Si no estás de acuerdo, no uses la aplicación. La aceptación queda registrada en tus ajustes locales junto con la versión de los documentos.</p>' +
       '<h4>2. Objeto y naturaleza de la app</h4>' +
-      '<p>Kubo es una herramienta de finanzas personales para macOS que funciona sin conexión y guarda tus datos únicamente en tu equipo. Los cálculos, saldos, presupuestos, proyecciones y reportes son informativos y no constituyen asesoría financiera, contable, fiscal ni legal. Eres responsable de verificar la información y de tomar tus decisiones.</p>' +
+      '<p>Kubo es una herramienta de finanzas personales para macOS que funciona de forma local y guarda tus datos únicamente en tu equipo. La única conexión a internet es opcional: la descarga del icono del sitio web de un banco cuando tú lo solicitas al indicar su URL. Los cálculos, saldos, presupuestos, proyecciones y reportes son informativos y no constituyen asesoría financiera, contable, fiscal ni legal. Eres responsable de verificar la información y de tomar tus decisiones.</p>' +
       '<h4>3. Uso permitido</h4>' +
       '<ul><li>Puedes usar Kubo para fines personales o profesionales legítimos, cumpliendo la ley aplicable.</li>' +
       '<li>No debes usar la app para actividades ilícitas, para almacenar información de terceros sin autorización o para intentar vulnerar su seguridad.</li>' +
@@ -38,11 +38,11 @@ const LEGAL_DOCS = [
     html: '<h4>1. Responsable y alcance</h4>' +
       '<p>Kubo es una aplicación local. El desarrollador no recopila, recibe, transmite ni vende datos personales desde la app. La información que registras permanece en tu Mac y queda bajo tu control.</p>' +
       '<h4>2. Datos que se guardan en tu dispositivo</h4>' +
-      '<p>La app almacena localmente las cuentas, movimientos, presupuestos, pagos programados, ajustes, la foto de perfil opcional, el verificador cifrado del PIN y el registro de aceptación de estos documentos (versión y fecha). No solicita nombre real, correo, teléfono, ubicación, contactos, datos de salud, credenciales bancarias ni identificadores publicitarios.</p>' +
+      '<p>La app almacena localmente las cuentas (incluida la URL del banco y la imagen o icono opcional de la cuenta o tarjeta), movimientos, presupuestos, pagos programados, ajustes, la foto de perfil opcional, el verificador cifrado del PIN y el registro de aceptación de estos documentos (versión y fecha). No solicita nombre real, correo, teléfono, ubicación, contactos, datos de salud, credenciales bancarias ni identificadores publicitarios.</p>' +
       '<h4>3. Finalidades</h4>' +
       '<p>Los datos se usan exclusivamente para mostrar tus finanzas, calcular saldos y reportes, aplicar presupuestos y pagos programados, y recordar tus preferencias y opciones de seguridad dentro de la app.</p>' +
       '<h4>4. Comunicaciones y terceros</h4>' +
-      '<p>Kubo no tiene conexión a internet, analítica, publicidad, cookies ni servicios de terceros. No se realizan transferencias ni remisiones de datos a terceros. La app no se conecta a bancos ni a la nube.</p>' +
+      '<p>Kubo no incluye analítica, publicidad, cookies ni servicios de terceros, y no se conecta a bancos ni a la nube. La única conexión a internet es opcional: cuando indicas la URL de un banco y pulsas «Obtener icono», sales del campo o guardas la cuenta, la app pide directamente al sitio indicado su página y su icono mediante una petición HTTPS efímera. Esa petición revela al sitio tu dirección IP y datos técnicos estándar de la conexión (como el agente de usuario); el desarrollador no recibe ni almacena esa información y no se envían datos financieros. El icono se guarda cifrado en tu Mac. Si no usas esta función, la app no se conecta a internet.</p>' +
       '<h4>5. Seguridad</h4>' +
       '<p>En la app de macOS los datos se cifran en disco con AES-256-GCM y una clave local aleatoria guardada en la misma carpeta privada de Kubo; el PIN se guarda como hash con sal (PBKDF2-HMAC-SHA-256) y nunca en texto plano. Puedes ocultar montos, ocultar la app al perder el foco y bloquearla con PIN. La ventana permite capturas de pantalla y grabaciones; si compartes tu pantalla, se verá lo que esté visible en ese momento, así que activa «Ocultar montos» o bloquea la app cuando sea necesario. La seguridad depende también de la contraseña de tu Mac, de FileVault y de tus copias de seguridad.</p>' +
       '<h4>6. Conservación y derechos</h4>' +
@@ -60,7 +60,7 @@ const LEGAL_DOCS = [
       '<h4>2. Condiciones de la licencia MIT</h4>' +
       '<p>El aviso de copyright y la presente nota de permiso deben conservarse en todas las copias o partes sustanciales de Kubo. El código fuente también está disponible en el repositorio público para su revisión, compilación y mejora.</p>' +
       '<h4>3. Nombre, icono y propiedad intelectual</h4>' +
-      '<p>La licencia MIT cubre el código y la documentación, pero no concede derecho a usar el nombre «Kubo», su icono o su logotipo para promocionar productos derivados ni a insinuar que el proyecto original respalda tu versión. Tus datos financieros, la foto de perfil y el contenido que creas son tuyos y nunca se reclaman como propiedad de la app.</p>' +
+      '<p>La licencia MIT cubre el código y la documentación, pero no concede derecho a usar el nombre «Kubo», su icono o su logotipo para promocionar productos derivados ni a insinuar que el proyecto original respalda tu versión. Tus datos financieros, la foto de perfil, las imágenes de tus cuentas y el contenido que creas son tuyos y nunca se reclaman como propiedad de la app.</p>' +
       '<h4>4. Componentes del sistema</h4>' +
       '<p>Kubo usa WebKit, CryptoKit, Cocoa y otros componentes de macOS proporcionados por Apple. Su uso se rige también por los términos de Apple aplicables a tu sistema operativo. Este contrato se celebra únicamente entre tú y el desarrollador de Kubo, no con Apple.</p>' +
       '<h4>5. Soporte y actualizaciones</h4>' +

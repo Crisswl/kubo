@@ -4,8 +4,8 @@
    ============================================================ */
 'use strict';
 
-const LEGAL_VERSION = '1.1';
-const LEGAL_DATE = '21 de diciembre de 2026';
+const LEGAL_VERSION = '1.2';
+const LEGAL_DATE = '23 de diciembre de 2026';
 
 const STORAGE_KEY = 'kubo.v1';
 const APP_VERSION = 1;
@@ -478,6 +478,49 @@ function nativePost(message) {
   try { NATIVE_BRIDGE.postMessage(message); return true; }
   catch (err) { return false; }
 }
+
+/* Descarga opcional del icono del sitio web indicado (solo macOS nativo y HTTPS). */
+const siteIconRequests = {};
+let siteIconSeq = 0;
+function requestSiteIcon(url) {
+  return new Promise((resolve, reject) => {
+    let normalized = '';
+    try { normalized = normalizeBankUrl(url); } catch (_) { normalized = ''; }
+    if (!normalized) { reject(new Error('Escribe una URL de banco válida.')); return; }
+    let protocolOk = false;
+    try { protocolOk = new URL(normalized).protocol === 'https:'; } catch (_) { protocolOk = false; }
+    if (!protocolOk) { reject(new Error('Solo se puede obtener el icono de direcciones HTTPS.')); return; }
+    if (typeof window.__KUBO_FETCH_SITE_ICON__ === 'function') {
+      Promise.resolve().then(() => window.__KUBO_FETCH_SITE_ICON__(normalized)).then(data => {
+        if (validAccountLogo(data)) resolve(data);
+        else reject(new Error('El sitio no devolvió un icono válido.'));
+      }, err => reject(new Error(err && err.message ? err.message : 'No se pudo obtener el icono del sitio.')));
+      return;
+    }
+    if (!IS_NATIVE || !NATIVE_BRIDGE) { reject(new Error('Obtener el icono del sitio solo está disponible en la app de macOS.')); return; }
+    const id = 'site-icon-' + (++siteIconSeq);
+    const timer = setTimeout(() => {
+      if (!siteIconRequests[id]) return;
+      delete siteIconRequests[id];
+      reject(new Error('El sitio tardó demasiado en responder.'));
+    }, 20000);
+    siteIconRequests[id] = { resolve, reject, timer };
+    if (!nativePost({ type: 'fetch-site-icon', id, url: normalized })) {
+      clearTimeout(timer);
+      delete siteIconRequests[id];
+      reject(new Error('No se pudo iniciar la descarga del icono.'));
+    }
+  });
+}
+function onSiteIconResponse(id, data, error) {
+  const pending = siteIconRequests[String(id)];
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  delete siteIconRequests[String(id)];
+  if (typeof data === 'string' && validAccountLogo(data)) pending.resolve(data);
+  else pending.reject(new Error(typeof error === 'string' && error ? error : 'No se encontró un icono en el sitio.'));
+}
+window.__KUBO_SITE_ICON__ = onSiteIconResponse;
 function defaultSecurity() {
   return {
     enabled: false, salt: '', verifier: '', algo: 'pbkdf2', iterations: 210000,
@@ -546,6 +589,7 @@ function sanitizeState(input) {
       statementDay: type === 'credito' ? creditDayOf({ type, statementDay: a.statementDay }, 'statementDay') : 0,
       paymentDay: type === 'credito' ? creditDayOf({ type, paymentDay: a.paymentDay }, 'paymentDay') : 0,
       logo: supportsBrand && validAccountLogo(a.logo) ? a.logo : '',
+      logoSource: supportsBrand && validAccountLogo(a.logo) ? (a.logoSource === 'site' ? 'site' : 'upload') : '',
       bankUrl: supportsBrand ? normalizeBankUrl(a.bankUrl) : ''
     };
   }) : [];
@@ -833,7 +877,7 @@ let ui = {
 let idleTimer = null;
 
 function makeAccount(id, name, type, initial, extra) {
-  return Object.assign({ id, name, type, initial, color: '', limit: type === 'credito' ? DEFAULT_CREDIT_LIMIT : 0, statementDay: 0, paymentDay: 0, logo: '', bankUrl: '' }, extra || {});
+  return Object.assign({ id, name, type, initial, color: '', limit: type === 'credito' ? DEFAULT_CREDIT_LIMIT : 0, statementDay: 0, paymentDay: 0, logo: '', logoSource: '', bankUrl: '' }, extra || {});
 }
 function makeTx(id, type, amount, accountId, category, date, note, extra) {
   return Object.assign({ id, type, amount, accountId, toAccountId: '', category, date, note, recurringId: '' }, extra || {});

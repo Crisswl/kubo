@@ -1,7 +1,7 @@
 # Términos de Uso y EULA de Kubo
 
 **Aplicación:** Kubo 1.0.0 para macOS 13 o posterior
-**Documento:** versión 1.1 · **Última actualización:** 21 de diciembre de 2026
+**Documento:** versión 1.2 · **Última actualización:** 23 de diciembre de 2026
 **Titular:** Crisswl · **Contacto:** onassiscrvz@gmail.com
 
 Estos Términos de uso y Contrato de licencia de usuario final (EULA) regulan el uso de la aplicación Kubo y se complementan con la [Política de Privacidad](PRIVACY.md) y la licencia [MIT](LICENSE) del código fuente. Al instalar, abrir o usar Kubo aceptas estos documentos. Si no estás de acuerdo con alguno de ellos, no uses la aplicación.
@@ -14,7 +14,7 @@ La licencia MIT cubre el código y la documentación, pero **no concede derecho 
 
 ## 2. Objeto y naturaleza de la app
 
-Kubo es una herramienta de finanzas personales para macOS que funciona **sin conexión** y guarda tus datos únicamente en tu equipo. Los cálculos, saldos, presupuestos, proyecciones y reportes son **informativos** y no constituyen asesoría financiera, contable, fiscal ni legal. Eres responsable de verificar la información y de tomar tus decisiones.
+Kubo es una herramienta de finanzas personales para macOS que funciona de forma **local** y guarda tus datos únicamente en tu equipo. La única conexión a internet es opcional: la descarga del icono del sitio web de un banco cuando tú lo solicitas al indicar su URL; esa petición se hace directamente al sitio indicado y se rige también por sus propios términos. Los cálculos, saldos, presupuestos, proyecciones y reportes son **informativos** y no constituyen asesoría financiera, contable, fiscal ni legal. Eres responsable de verificar la información y de tomar tus decisiones.
 
 ## 3. Uso permitido
 

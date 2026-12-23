@@ -4,7 +4,8 @@ import CryptoKit
 import UniformTypeIdentifiers
 
 // Kubo · contenedor nativo de macOS.
-// - Carga el HTML embebido en un WKWebView sin acceso a red.
+// - Carga el HTML embebido en un WKWebView sin acceso a red; solo el icono opcional
+//   del banco se descarga bajo petición del usuario mediante URLSession efímera.
 // - Cifra los datos en reposo con AES-256-GCM y una clave local protegida por permisos.
 // - No usa el Llavero de macOS ni solicita permisos del sistema.
 // - El almacenamiento web es no persistente: no quedan copias en claro.
@@ -218,9 +219,197 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let text = body["message"] as? String { log(String(text.prefix(400))) }
         case "quit":
             DispatchQueue.main.async { NSApp.terminate(nil) }
+        case "fetch-site-icon":
+            if let id = body["id"] as? String, let url = body["url"] as? String {
+                fetchSiteIcon(requestId: id, rawUrl: url)
+            }
         default:
             break
         }
+    }
+
+    // MARK: - Icono del sitio (solo bajo petición del usuario)
+
+    func safeSiteURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 200, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
+        var candidate = trimmed
+        if !candidate.contains("://") { candidate = "https://" + candidate }
+        guard let url = URL(string: candidate), url.scheme?.lowercased() == "https" else { return nil }
+        guard let host = url.host?.lowercased(), host.contains("."), !host.hasPrefix("."), !host.hasSuffix(".") else { return nil }
+        if url.user != nil || url.password != nil { return nil }
+        if host == "localhost" || host.hasSuffix(".local") || host == "127.0.0.1" || host == "::1" || host.hasPrefix("10.") || host.hasPrefix("192.168.") || host.hasPrefix("169.254.") { return nil }
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        if parts.count == 4 && parts[0] == 172 && (16...31).contains(parts[1]) { return nil }
+        return url
+    }
+
+    func decodeHTMLEntities(_ value: String) -> String {
+        return value
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&#38;", with: "&")
+            .replacingOccurrences(of: "&#x26;", with: "&", options: .caseInsensitive)
+    }
+
+    func tagAttributes(_ tag: String) -> [String: String] {
+        var attrs: [String: String] = [:]
+        guard let re = try? NSRegularExpression(pattern: "([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", options: []) else { return attrs }
+        let ns = tag as NSString
+        for match in re.matches(in: tag, options: [], range: NSRange(location: 0, length: ns.length)) {
+            let key = ns.substring(with: match.range(at: 1)).lowercased()
+            for index in 2...4 {
+                let range = match.range(at: index)
+                if range.location != NSNotFound {
+                    attrs[key] = decodeHTMLEntities(ns.substring(with: range))
+                    break
+                }
+            }
+        }
+        return attrs
+    }
+
+    func siteIconCandidates(html: String, baseURL: URL, originURL: URL) -> [URL] {
+        var scored: [(Int, URL)] = []
+        if let linkRe = try? NSRegularExpression(pattern: "<link\\b[^>]*>", options: [.caseInsensitive]), !html.isEmpty {
+            let ns = html as NSString
+            for match in linkRe.matches(in: html, options: [], range: NSRange(location: 0, length: ns.length)) {
+                let attrs = tagAttributes(ns.substring(with: match.range))
+                guard let rel = attrs["rel"]?.lowercased(), let href = attrs["href"], !href.isEmpty else { continue }
+                if rel.contains("mask-icon") || rel.contains("stylesheet") || rel.contains("preload") { continue }
+                let isApple = rel.contains("apple-touch-icon")
+                let words = rel.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).map(String.init)
+                let isIcon = words.contains("icon") || rel.contains("shortcut icon") || isApple
+                guard isIcon else { continue }
+                let type = attrs["type"]?.lowercased() ?? ""
+                let lowerHref = href.lowercased()
+                if type.contains("svg") || lowerHref.hasSuffix(".svg") || lowerHref.contains(".svg?") { continue }
+                guard let resolved = URL(string: href, relativeTo: baseURL)?.absoluteURL else { continue }
+                let scheme = resolved.scheme?.lowercased() ?? ""
+                guard scheme == "https" || scheme == "http" else { continue }
+                var score = isApple ? 1000 : 100
+                if let sizes = attrs["sizes"] {
+                    for part in sizes.lowercased().split(separator: " ") {
+                        let dims = part.split(separator: "x")
+                        if dims.count == 2, let width = Int(dims[0]) { score += min(width, 512) }
+                    }
+                }
+                scored.append((score, resolved))
+            }
+        }
+        scored.sort { $0.0 > $1.0 }
+        var result: [URL] = []
+        var seen = Set<String>()
+        for (_, url) in scored where !seen.contains(url.absoluteString) {
+            seen.insert(url.absoluteString)
+            result.append(url)
+        }
+        if let scheme = originURL.scheme, let host = originURL.host {
+            var components = URLComponents()
+            components.scheme = scheme
+            components.host = host
+            components.port = originURL.port
+            for path in ["/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"] {
+                components.path = path
+                if let url = components.url, !seen.contains(url.absoluteString) {
+                    seen.insert(url.absoluteString)
+                    result.append(url)
+                }
+            }
+        }
+        return result
+    }
+
+    func siteIconDataURI(from data: Data) -> String? {
+        guard let image = NSImage(data: data), let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let width = cg.width, height = cg.height
+        guard width > 0, height > 0 else { return nil }
+        let side = min(256, max(width, height))
+        let scale = CGFloat(side) / CGFloat(max(width, height))
+        let drawW = CGFloat(width) * scale, drawH = CGFloat(height) * scale
+        let drawRect = CGRect(x: (CGFloat(side) - drawW) / 2, y: (CGFloat(side) - drawH) / 2, width: drawW, height: drawH)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: bitmapInfo) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.clear(CGRect(x: 0, y: 0, width: side, height: side))
+        ctx.draw(cg, in: drawRect)
+        if let out = ctx.makeImage() {
+            let rep = NSBitmapImageRep(cgImage: out)
+            if let png = rep.representation(using: .png, properties: [:]) {
+                let uri = "data:image/png;base64," + png.base64EncodedString()
+                if uri.count > 30 && uri.count <= 480000 { return uri }
+            }
+        }
+        if let flat = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: bitmapInfo) {
+            flat.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+            flat.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            flat.interpolationQuality = .high
+            flat.draw(cg, in: drawRect)
+            if let out = flat.makeImage(), let jpg = NSBitmapImageRep(cgImage: out).representation(using: .jpeg, properties: [.compressionFactor: 0.86]) {
+                let uri = "data:image/jpeg;base64," + jpg.base64EncodedString()
+                if uri.count > 30 && uri.count <= 480000 { return uri }
+            }
+        }
+        return nil
+    }
+
+    func sendSiteIconResult(id: String, data: String?, error: String?) {
+        let js = "window.__KUBO_SITE_ICON__ && window.__KUBO_SITE_ICON__(" + jsStringLiteral(id) + "," + (data.map(jsStringLiteral) ?? "null") + "," + (error.map(jsStringLiteral) ?? "null") + ")"
+        DispatchQueue.main.async { [weak self] in self?.webView?.evaluateJavaScript(js, completionHandler: nil) }
+    }
+
+    func fetchSiteIcon(requestId: String, rawUrl: String) {
+        guard let origin = safeSiteURL(rawUrl) else {
+            sendSiteIconResult(id: requestId, data: nil, error: "Solo se pueden obtener iconos de direcciones HTTPS válidas.")
+            return
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 18
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.httpAdditionalHeaders = [
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15 Kubo/1.0",
+            "Accept": "text/html,application/xhtml+xml,image/png,image/jpeg,image/webp,image/gif,image/x-icon,*/*;q=0.8",
+            "Accept-Language": "es-MX,es;q=0.9,en;q=0.6"
+        ]
+        let session = URLSession(configuration: config)
+        var pageRequest = URLRequest(url: origin)
+        pageRequest.timeoutInterval = 10
+        session.dataTask(with: pageRequest) { [weak self] data, response, _ in
+            guard let self = self else { session.invalidateAndCancel(); return }
+            var candidates: [URL] = []
+            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), let data = data, data.count <= 4_000_000 {
+                let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+                candidates = self.siteIconCandidates(html: html, baseURL: http.url ?? origin, originURL: origin)
+            }
+            for fallback in self.siteIconCandidates(html: "", baseURL: origin, originURL: origin) where !candidates.contains(where: { $0.absoluteString == fallback.absoluteString }) {
+                candidates.append(fallback)
+            }
+            self.trySiteIconCandidate(candidates, index: 0, session: session, requestId: requestId)
+        }.resume()
+    }
+
+    func trySiteIconCandidate(_ urls: [URL], index: Int, session: URLSession, requestId: String) {
+        guard index < urls.count else {
+            session.finishTasksAndInvalidate()
+            sendSiteIconResult(id: requestId, data: nil, error: "No se encontró un icono en ese sitio web. Puedes subir una imagen propia.")
+            return
+        }
+        var request = URLRequest(url: urls[index])
+        request.timeoutInterval = 7
+        request.setValue("image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        session.dataTask(with: request) { [weak self] data, response, _ in
+            guard let self = self else { session.invalidateAndCancel(); return }
+            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), let data = data, !data.isEmpty, data.count <= 3_000_000, let uri = self.siteIconDataURI(from: data) {
+                session.finishTasksAndInvalidate()
+                self.sendSiteIconResult(id: requestId, data: uri, error: nil)
+            } else {
+                self.trySiteIconCandidate(urls, index: index + 1, session: session, requestId: requestId)
+            }
+        }.resume()
     }
 
     // MARK: - Navegación restringida
@@ -241,7 +430,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         nil
     }
 
-    // Selector de fotos local para <input type="file"> (foto de perfil).
+    // Selector de imágenes local para <input type="file"> (foto de perfil o imagen del banco).
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
