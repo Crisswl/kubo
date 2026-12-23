@@ -400,6 +400,12 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a93' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;padding-right:30px}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
 .form-grid .span-2{grid-column:1 / -1}
+.acc-brand-row{display:flex;align-items:center;gap:12px}
+.acc-brand-preview{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;overflow:hidden;flex:0 0 auto;background:var(--panel-3);color:var(--ink-2);border:1px solid var(--line)}
+.acc-brand-preview img{width:100%;height:100%;object-fit:cover;display:block}
+.acc-brand-preview .acc-logo-mono{font-size:16px}
+.acc-brand-actions{display:flex;flex-direction:column;gap:4px;min-width:0}
+.acc-brand-btns{display:flex;gap:6px;flex-wrap:wrap}
 .form-error{margin:12px 0 0;padding:9px 11px;border-radius:9px;background:var(--red-soft);color:var(--danger-ink);font-size:12.5px;line-height:1.4}
 .form-note{margin:12px 0 0;font-size:11.5px;line-height:1.5;color:var(--muted)}
 .amount-input{position:relative}
@@ -434,6 +440,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .type-icon .icon{width:20px;height:20px}
 .detail-hero .type-icon{width:48px;height:48px;border-radius:14px;background:#fff;color:var(--acc);box-shadow:0 8px 20px rgba(0,0,0,.2)}
 .detail-hero .type-icon .icon{width:24px;height:24px}
+.account-logo img,.side-acc-icon img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
+.acc-logo-mono{display:grid;place-items:center;width:100%;height:100%;border-radius:inherit;color:#fff;font-weight:800;line-height:1;letter-spacing:-.4px;font-size:10px;text-transform:uppercase;overflow:hidden}
+.detail-hero .account-logo .acc-logo-mono{font-size:15px}
 .detail-title{min-width:0}
 .detail-title h2{margin:0;font-size:21px;font-weight:750;letter-spacing:-.4px;color:#fff;overflow-wrap:anywhere;line-height:1.15}
 .detail-title p{margin:4px 0 0;font-size:12px;color:rgba(255,255,255,.66);font-weight:600}

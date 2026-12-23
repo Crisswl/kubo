@@ -53,6 +53,10 @@ async function fileToProfilePhoto(file) {
   throw new Error('No se pudo guardar la foto. Prueba con otra imagen.');
 }
 
+async function fileToAccountLogo(file) {
+  return fileToProfilePhoto(file);
+}
+
 function refreshSettingsProfile() {
   const prev = $('#avatarPreview');
   if (prev) prev.innerHTML = profilePhotoHTML();

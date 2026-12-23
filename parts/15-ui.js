@@ -317,7 +317,7 @@ function sideAccountRowHTML(a) {
   const shown = hidden ? maskMoney(bal) : formatMoney(bal);
   return '<div class="side-account-wrap" style="--acc:var(--acc-' + colorKey + ');--acc-soft:var(--acc-' + colorKey + '-soft)">' +
     '<button type="button" class="side-account' + (active ? ' active' : '') + '" data-action="select-account" data-id="' + escapeHTML(a.id) + '"' + (active ? ' aria-current="true"' : '') + '>' +
-    '<span class="side-acc-icon">' + icon(info.icon, 'sm') + '</span>' +
+    '<span class="side-acc-icon">' + accountLogoHTML(a, 'sm', info.icon) + '</span>' +
     '<span class="side-acc-main"><strong>' + escapeHTML(a.name) + '</strong><small>' + escapeHTML(info.label) + '</small></span>' +
     '<span class="side-acc-balance money' + (bal < 0 ? ' negative' : '') + (hidden ? ' masked' : '') + '">' + escapeHTML(shown) + '</span>' +
     '</button>' +

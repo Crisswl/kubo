@@ -121,13 +121,14 @@ function renderAccounts(el) {
   const mode = ui.chartMode === 'percent' ? 'percent' : 'money';
   const tab = ui.detailTab === 'movimientos' ? 'movimientos' : 'resumen';
   const titleText = isAll ? 'Todas las cuentas' : acc.name;
-  const subText = (isAll ? state.accounts.length + (state.accounts.length === 1 ? ' cuenta' : ' cuentas') : info.label) + ' · ' + getCurrency().code;
+  const bankHost = acc ? bankUrlHost(acc) : '';
+  const subText = (isAll ? state.accounts.length + (state.accounts.length === 1 ? ' cuenta' : ' cuentas') : info.label) + ' · ' + getCurrency().code + (bankHost ? ' · ' + bankHost : '');
   const chartAria = 'Evolución del saldo de ' + titleText + ' · ' + pInfo.title.toLowerCase() + ' · ' + (mode === 'percent' ? 'variación porcentual' : 'saldo') + ' · actual ' + formatMoney(balance);
   const chartCls = series.delta > 0.004 ? 'up' : series.delta < -0.004 ? 'down' : 'flat';
   let html = '<div class="detail-panel" style="' + styleVars + '">';
   html += '<section class="detail-hero">' +
     '<div class="detail-top">' +
-      '<div class="detail-id"><div class="type-icon account-logo">' + icon(info.icon, 'lg') + '</div>' +
+      '<div class="detail-id"><div class="type-icon account-logo">' + accountLogoHTML(acc, 'lg', info.icon) + '</div>' +
         '<div class="detail-title"><h2>' + escapeHTML(titleText) + '</h2><p>' + escapeHTML(subText) + '</p></div>' +
       '</div>' +
       '<div class="detail-actions">' +
@@ -268,9 +269,13 @@ function openAccountDialog(accountId = '') {
   const cut0 = existing ? creditStatementDay(existing) : 0;
   const pay0 = existing ? creditPaymentDay(existing) : 0;
   const creditAttr = type0 === 'credito' ? '' : ' disabled';
+  const logo0 = existing && validAccountLogo(existing.logo) ? existing.logo : '';
+  const bankUrl0 = existing ? (existing.bankUrl || '') : '';
+  const brand0 = accountSupportsBrand(type0);
+  const brandAttr = brand0 ? '' : ' disabled';
   openModal({
     title: isEdit ? 'Editar cuenta' : 'Agregar cuenta',
-    subtitle: isEdit ? 'Cambia el nombre, tipo, color, saldo inicial, límite o fechas de la tarjeta.' : 'Personaliza tu cuenta o tarjeta con nombre, color y saldo. Si es de crédito, define su límite y fechas de corte y pago.',
+    subtitle: isEdit ? 'Cambia el nombre, tipo, color, saldo inicial, imagen, URL del banco, límite o fechas de la tarjeta.' : 'Personaliza tu cuenta o tarjeta con nombre, color y saldo. Si es de crédito, define su límite y fechas de corte y pago.',
     submitLabel: isEdit ? 'Guardar cambios' : 'Agregar cuenta',
     body: '<div class="form-grid">' +
       '<div class="field span-2"><label for="accName">Nombre</label><input class="input" id="accName" name="name" maxlength="60" placeholder="Ej. Cuenta principal" value="' + escapeHTML(existing ? existing.name : '') + '" required></div>' +
@@ -279,6 +284,23 @@ function openAccountDialog(accountId = '') {
       '</select></div>' +
       '<div class="field"><label for="accInitial" id="accInitialLabel">' + (type0 === 'credito' ? 'Deuda inicial' : 'Saldo inicial') + '</label><div class="amount-input"><span class="currency-tag">' + escapeHTML(getCurrency().symbol) + '</span><input class="input" id="accInitial" name="initial" type="number" step="0.01" value="' + escapeHTML(initial0) + '" required></div><span class="hint">Puede ser negativo.</span></div>' +
       '<div class="field span-2"><label id="accColorLabel">Color</label><div class="acc-color-grid" id="accColorGrid" role="group" aria-labelledby="accColorLabel">' + accountColorButtons(color0) + '</div><input type="hidden" id="accColor" name="color" value="' + escapeHTML(color0) + '"><span class="hint">Elige un color para distinguir la cuenta o tarjeta.</span></div>' +
+      '<div class="field span-2" id="accBrandWrap"' + (brand0 ? '' : ' hidden') + '>' +
+        '<label id="accBrandLabel">Imagen o icono del banco (opcional)</label>' +
+        '<div class="acc-brand-row">' +
+          '<div class="acc-brand-preview" id="accBrandPreview" aria-hidden="true">' + accountLogoHTML({ type: type0, logo: logo0, bankUrl: bankUrl0 }, 'lg', accountTypeInfo(type0).icon) + '</div>' +
+          '<div class="acc-brand-actions">' +
+            '<div class="acc-brand-btns"><button type="button" class="btn small" id="accImagePick"' + brandAttr + '>' + icon('image', 'sm') + ' <span id="accImagePickLabel">' + (logo0 ? 'Cambiar imagen' : 'Elegir imagen') + '</span></button>' +
+            '<button type="button" class="btn small" id="accImageRemove"' + (logo0 ? '' : ' hidden') + brandAttr + '>Quitar</button></div>' +
+            '<span class="hint">JPG, PNG, WebP o GIF (máx. 15 MB) · se recorta en cuadrado.</span>' +
+          '</div>' +
+        '</div>' +
+        '<label for="accBankUrl" style="margin-top:6px">URL del banco (opcional)</label>' +
+        '<input class="input" id="accBankUrl" name="bankUrl" type="url" maxlength="200" inputmode="url" placeholder="https://www.bbva.mx" value="' + escapeHTML(bankUrl0) + '"' + brandAttr + '>' +
+        '<span class="hint">Kubo funciona sin conexión: no descarga el logo del sitio. Si no subes una imagen, usa el dominio para mostrar un icono con las iniciales del banco.</span>' +
+        '<input type="file" id="accImageInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden' + brandAttr + '>' +
+        '<input type="hidden" id="accImageData" name="image" value="' + escapeHTML(logo0) + '"' + brandAttr + '>' +
+        '<span class="hint" id="accImageStatus" role="status"></span>' +
+      '</div>' +
       '<div class="field span-2" id="accLimitWrap"' + (type0 === 'credito' ? '' : ' hidden') + '><label for="accLimit">Límite de crédito</label><div class="amount-input"><span class="currency-tag">' + escapeHTML(getCurrency().symbol) + '</span><input class="input" id="accLimit" name="limit" type="number" min="0.01" step="0.01" placeholder="0.00" value="' + escapeHTML(limit0) + '"' + (type0 === 'credito' ? ' required' : '') + '></div><span class="hint">El crédito disponible es el límite menos la deuda. Los gastos lo reducen; los ingresos y pagos lo aumentan.</span></div>' +
       '<div class="field span-2" id="accCreditDatesWrap"' + (type0 === 'credito' ? '' : ' hidden') + '><div class="form-grid">' +
         '<div class="field"><label for="accStatementDay">Fecha de corte (opcional)</label><input class="input" id="accStatementDay" name="statementDay" type="number" min="1" max="31" step="1" placeholder="Ej. 20" value="' + escapeHTML(cut0 || '') + '"' + creditAttr + '></div>' +
@@ -315,6 +337,18 @@ function openAccountDialog(accountId = '') {
           paymentDay = pay;
         }
       }
+      let logo = '';
+      let bankUrl = '';
+      if (accountSupportsBrand(type)) {
+        const rawLogo = String(fd.get('image') || '');
+        if (validAccountLogo(rawLogo)) logo = rawLogo;
+        const rawBankUrl = String(fd.get('bankUrl') || '').trim();
+        if (rawBankUrl) {
+          const normalizedUrl = normalizeBankUrl(rawBankUrl);
+          if (!normalizedUrl) return 'Escribe una URL de banco válida (por ejemplo, https://www.bbva.mx).';
+          bankUrl = normalizedUrl;
+        }
+      }
       const roundedInitial = Math.round(initial * 100) / 100;
       if (existing) {
         existing.name = name;
@@ -324,11 +358,13 @@ function openAccountDialog(accountId = '') {
         existing.limit = limit;
         existing.statementDay = statementDay;
         existing.paymentDay = paymentDay;
+        existing.logo = logo;
+        existing.bankUrl = bankUrl;
         saveState();
         renderAll();
         showToast('Cuenta actualizada');
       } else {
-        const created = { id: uid('acc'), name, type, initial: roundedInitial, color, limit, statementDay, paymentDay };
+        const created = { id: uid('acc'), name, type, initial: roundedInitial, color, limit, statementDay, paymentDay, logo, bankUrl };
         state.accounts.push(created);
         ui.selectedAccount = created.id;
         ui.view = 'accounts';
@@ -347,7 +383,49 @@ function openAccountDialog(accountId = '') {
   const datesWrap = $('#accCreditDatesWrap');
   const statementInput = $('#accStatementDay');
   const paymentInput = $('#accPaymentDay');
+  const brandWrap = $('#accBrandWrap');
+  const brandPreview = $('#accBrandPreview');
+  const bankUrlInput = $('#accBankUrl');
+  const imageInput = $('#accImageInput');
+  const imageData = $('#accImageData');
+  const imagePick = $('#accImagePick');
+  const imagePickLabel = $('#accImagePickLabel');
+  const imageRemove = $('#accImageRemove');
+  const imageStatus = $('#accImageStatus');
   const initialLabel = $('#accInitialLabel');
+  const refreshBrandPreview = () => {
+    if (!brandPreview) return;
+    const draft = { type: typeSel ? typeSel.value : type0, logo: imageData ? imageData.value : '', bankUrl: bankUrlInput ? bankUrlInput.value : '' };
+    brandPreview.innerHTML = accountLogoHTML(draft, 'lg', accountTypeInfo(draft.type).icon);
+  };
+  const refreshImageControls = () => {
+    const has = !!(imageData && validAccountLogo(imageData.value));
+    if (imagePickLabel) imagePickLabel.textContent = has ? 'Cambiar imagen' : 'Elegir imagen';
+    if (imageRemove) imageRemove.hidden = !has;
+    refreshBrandPreview();
+  };
+  if (imagePick && imageInput) imagePick.addEventListener('click', () => imageInput.click());
+  if (imageInput) imageInput.addEventListener('change', async () => {
+    const file = imageInput.files && imageInput.files[0];
+    if (!file) return;
+    if (imageStatus) imageStatus.textContent = 'Procesando imagen…';
+    try {
+      const data = await fileToAccountLogo(file);
+      if (imageData) imageData.value = data;
+      if (imageStatus) imageStatus.textContent = 'Imagen lista.';
+      refreshImageControls();
+    } catch (err) {
+      if (imageStatus) imageStatus.textContent = err && err.message ? err.message : 'No se pudo cargar la imagen.';
+    }
+    imageInput.value = '';
+  });
+  if (imageRemove) imageRemove.addEventListener('click', () => {
+    if (imageData) imageData.value = '';
+    if (imageStatus) imageStatus.textContent = '';
+    refreshImageControls();
+  });
+  if (imageData) imageData.addEventListener('input', refreshImageControls);
+  if (bankUrlInput) bankUrlInput.addEventListener('input', refreshBrandPreview);
   let colorTouched = !!(existing && existing.color);
   const selectColor = key => {
     if (!ACCOUNT_COLORS[key] || !colorInput) return;
@@ -378,6 +456,14 @@ function openAccountDialog(accountId = '') {
     if (datesWrap) datesWrap.hidden = !isCredit;
     if (statementInput) statementInput.disabled = !isCredit;
     if (paymentInput) paymentInput.disabled = !isCredit;
+    const supportsBrand = accountSupportsBrand(type);
+    if (brandWrap) brandWrap.hidden = !supportsBrand;
+    if (bankUrlInput) bankUrlInput.disabled = !supportsBrand;
+    if (imageInput) imageInput.disabled = !supportsBrand;
+    if (imageData) imageData.disabled = !supportsBrand;
+    if (imagePick) imagePick.disabled = !supportsBrand;
+    if (imageRemove) imageRemove.disabled = !supportsBrand;
+    refreshBrandPreview();
     if (initialLabel) initialLabel.textContent = isCredit ? 'Deuda inicial' : 'Saldo inicial';
     if (!colorTouched) selectColor(ACCOUNT_DEFAULT_COLORS[type] || 'grafito');
   };

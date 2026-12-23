@@ -115,6 +115,87 @@ function profilePhotoHTML() {
   }
   return 'K';
 }
+function validAccountLogo(value) {
+  return typeof value === 'string' && value.length > 30 && value.length <= PROFILE_PHOTO_MAX && PROFILE_PHOTO_RE.test(value);
+}
+function accountSupportsBrand(type) {
+  return type === 'banco' || type === 'credito';
+}
+function normalizeBankUrl(value) {
+  let raw = String(value == null ? '' : value).trim();
+  if (!raw || raw.length > 200 || /\s/.test(raw)) return '';
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) raw = 'https://' + raw;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    if (u.username || u.password) return '';
+    if (!u.hostname || u.hostname.indexOf('.') === -1) return '';
+    return u.href.length <= 200 ? u.href : '';
+  } catch (_) {
+    return '';
+  }
+}
+function bankUrlHost(acc) {
+  const raw = typeof acc === 'string' ? acc : (acc && acc.bankUrl);
+  const norm = normalizeBankUrl(raw);
+  if (!norm) return '';
+  try {
+    return new URL(norm).hostname.replace(/^www\./i, '').toLowerCase();
+  } catch (_) {
+    return '';
+  }
+}
+const BANK_BRANDS = {
+  bbva: { initials: 'BB', color: '#1464a5' },
+  santander: { initials: 'SA', color: '#ec0000' },
+  banorte: { initials: 'BN', color: '#d62828' },
+  banamex: { initials: 'BM', color: '#0b4ea2' },
+  citibanamex: { initials: 'BM', color: '#0b4ea2' },
+  hsbc: { initials: 'HS', color: '#db0011' },
+  scotiabank: { initials: 'SC', color: '#e01a2b' },
+  inbursa: { initials: 'IN', color: '#0c3c78' },
+  azteca: { initials: 'AZ', color: '#e30613' },
+  bancoppel: { initials: 'BP', color: '#c99700' },
+  nu: { initials: 'NU', color: '#820ad1' },
+  nubank: { initials: 'NU', color: '#820ad1' },
+  hey: { initials: 'HE', color: '#009e8f' },
+  amex: { initials: 'AX', color: '#2f6fb0' },
+  americanexpress: { initials: 'AX', color: '#2f6fb0' }
+};
+function bankBrandInfo(acc) {
+  const host = bankUrlHost(acc);
+  if (!host) return null;
+  const parts = host.split('.').filter(Boolean);
+  const skip = { www: 1, banco: 1, bancos: 1, online: 1, en: 1 };
+  const label = parts.find(p => !skip[p]) || parts[0] || '';
+  const key = label.replace(/[^a-z0-9]/gi, '').toLowerCase();
+  if (!key) return null;
+  let known = BANK_BRANDS[key];
+  if (!known && key.indexOf('banco') === 0) known = BANK_BRANDS[key.slice(5)];
+  if (known) return known;
+  const initials = key.slice(0, 2).toUpperCase();
+  let hash = 0;
+  for (let i = 0; i < host.length; i++) hash = (hash * 31 + host.charCodeAt(i)) >>> 0;
+  return { initials, color: 'hsl(' + (hash % 360) + ' 46% 38%)' };
+}
+function accountBrandInitials(acc) {
+  const brand = bankBrandInfo(acc);
+  return brand ? brand.initials : '';
+}
+function bankBrandColor(acc) {
+  const brand = bankBrandInfo(acc);
+  return brand ? brand.color : '#64748b';
+}
+function accountLogoHTML(acc, size, fallbackIcon) {
+  if (acc && validAccountLogo(acc.logo)) {
+    return '<img src="' + escapeHTML(acc.logo) + '" alt="" draggable="false">';
+  }
+  const brand = acc ? bankBrandInfo(acc) : null;
+  if (brand) {
+    return '<span class="acc-logo-mono" style="background:' + escapeHTML(brand.color) + '" aria-hidden="true">' + escapeHTML(brand.initials) + '</span>';
+  }
+  return icon(fallbackIcon || accountTypeInfo(acc && acc.type).icon, size || 'sm');
+}
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -454,6 +535,7 @@ function sanitizeState(input) {
     const limit = type === 'credito'
       ? (Number.isFinite(rawLimit) && rawLimit > 0 ? Math.round(rawLimit * 100) / 100 : DEFAULT_CREDIT_LIMIT)
       : 0;
+    const supportsBrand = accountSupportsBrand(type);
     return {
       id: typeof a.id === 'string' ? a.id : uid('acc'),
       name: typeof a.name === 'string' && a.name.trim() ? a.name.trim().slice(0, 60) : 'Cuenta',
@@ -462,7 +544,9 @@ function sanitizeState(input) {
       color: ACCOUNT_COLORS[a.color] ? a.color : '',
       limit,
       statementDay: type === 'credito' ? creditDayOf({ type, statementDay: a.statementDay }, 'statementDay') : 0,
-      paymentDay: type === 'credito' ? creditDayOf({ type, paymentDay: a.paymentDay }, 'paymentDay') : 0
+      paymentDay: type === 'credito' ? creditDayOf({ type, paymentDay: a.paymentDay }, 'paymentDay') : 0,
+      logo: supportsBrand && validAccountLogo(a.logo) ? a.logo : '',
+      bankUrl: supportsBrand ? normalizeBankUrl(a.bankUrl) : ''
     };
   }) : [];
   out.transactions = Array.isArray(input.transactions) ? input.transactions.filter(t => t && typeof t === 'object').map(t => ({
@@ -749,7 +833,7 @@ let ui = {
 let idleTimer = null;
 
 function makeAccount(id, name, type, initial, extra) {
-  return Object.assign({ id, name, type, initial, color: '', limit: type === 'credito' ? DEFAULT_CREDIT_LIMIT : 0, statementDay: 0, paymentDay: 0 }, extra || {});
+  return Object.assign({ id, name, type, initial, color: '', limit: type === 'credito' ? DEFAULT_CREDIT_LIMIT : 0, statementDay: 0, paymentDay: 0, logo: '', bankUrl: '' }, extra || {});
 }
 function makeTx(id, type, amount, accountId, category, date, note, extra) {
   return Object.assign({ id, type, amount, accountId, toAccountId: '', category, date, note, recurringId: '' }, extra || {});

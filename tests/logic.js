@@ -18,6 +18,15 @@ const setVal = (sel, value) => {
   el.dispatchEvent(new Event('change', { bubbles: true }));
   return true;
 };
+const makeTestPng = () => {
+  const c = document.createElement('canvas');
+  c.width = 8;
+  c.height = 8;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1464a5';
+  g.fillRect(0, 0, 8, 8);
+  return c.toDataURL('image/png');
+};
 
 try {
   // ---------- aceptación legal en el primer arranque ----------
@@ -156,10 +165,12 @@ try {
   openAccountDialog();
   ok('diálogo de cuenta muestra selector de color y límite oculto para no crédito', document.querySelectorAll('#accColorGrid .acc-color-opt').length === Object.keys(ACCOUNT_COLORS).length && document.querySelector('#accLimitWrap').hidden && document.querySelector('#accColor').value === 'verde');
   ok('fechas de corte y pago ocultas y deshabilitadas para no crédito', document.querySelector('#accCreditDatesWrap').hidden && document.querySelector('#accStatementDay').disabled && document.querySelector('#accPaymentDay').disabled);
+  ok('imagen y URL del banco ocultas y deshabilitadas para efectivo', document.querySelector('#accBrandWrap').hidden && document.querySelector('#accBankUrl').disabled && document.querySelector('#accImagePick').disabled);
   setVal('#accName', 'Tarjeta Viajes');
   setVal('#accType', 'credito');
   ok('al elegir crédito aparece el límite y el color cambia a vino', !document.querySelector('#accLimitWrap').hidden && document.querySelector('#accColor').value === 'vino' && document.querySelector('#accLimit').value === '50000' && document.querySelector('#accInitialLabel').textContent === 'Deuda inicial');
   ok('al elegir crédito aparecen fechas de corte y pago habilitadas', !document.querySelector('#accCreditDatesWrap').hidden && !document.querySelector('#accStatementDay').disabled && !document.querySelector('#accPaymentDay').disabled);
+  ok('al elegir crédito aparece la sección de imagen y URL del banco', !document.querySelector('#accBrandWrap').hidden && !document.querySelector('#accBankUrl').disabled && !document.querySelector('#accImagePick').disabled);
   document.querySelector('#accColorGrid [data-acc-color="lavanda"]').click();
   setVal('#accInitial', '-1000');
   setVal('#accLimit', '25000');
@@ -176,6 +187,51 @@ try {
   ok('detalle de tarjeta muestra fecha de corte y de pago', !!travelDates && travelDates.textContent.includes('Corte día 20') && travelDates.textContent.includes('Pago día 5'), travelDates ? travelDates.textContent : 'sin fechas');
   const travelIconColor = travelCard ? getComputedStyle(travelCard.querySelector('.type-icon')).color : '';
   ok('color personalizado se aplica al icono de la cuenta', travelIconColor === 'rgb(124, 92, 214)', travelIconColor);
+
+  // ---------- imagen/logo y URL del banco en tarjetas ----------
+  const testLogo = makeTestPng();
+  const brandSan = sanitizeState({ accounts: [
+    { id: 'b1', name: 'Crédito', type: 'credito', limit: 1000, logo: testLogo, bankUrl: 'bbva.mx' },
+    { id: 'b2', name: 'Débito', type: 'banco', logo: testLogo, bankUrl: 'https://www.santander.com.mx/tarjetas' },
+    { id: 'b3', name: 'Efectivo', type: 'efectivo', logo: testLogo, bankUrl: 'bbva.mx' },
+    { id: 'b4', name: 'Mal', type: 'credito', limit: 1000, logo: 'javascript:alert(1)', bankUrl: 'javascript:alert(1)' }
+  ] }).accounts;
+  ok('sanitizar conserva logo y URL de banco solo en crédito y banco', brandSan[0].logo === testLogo && brandSan[0].bankUrl === 'https://bbva.mx/' && brandSan[1].logo === testLogo && brandSan[1].bankUrl === 'https://www.santander.com.mx/tarjetas' && brandSan[2].logo === '' && brandSan[2].bankUrl === '' && brandSan[3].logo === '' && brandSan[3].bankUrl === '', JSON.stringify(brandSan.map(a => [a.type, !!a.logo, a.bankUrl])));
+  ok('URL de banco se normaliza y rechaza esquemas no seguros', normalizeBankUrl('www.bbva.mx') === 'https://www.bbva.mx/' && normalizeBankUrl('http://banorte.com') === 'http://banorte.com/' && normalizeBankUrl('ftp://bbva.mx') === '' && normalizeBankUrl('javascript:alert(1)') === '' && normalizeBankUrl('hola') === '' && normalizeBankUrl('') === '', [normalizeBankUrl('www.bbva.mx'), normalizeBankUrl('hola')].join(' / '));
+  ok('marca del banco genera iniciales y color desde el dominio', accountBrandInitials({ bankUrl: 'https://www.bbva.mx' }) === 'BB' && bankBrandColor({ bankUrl: 'https://www.bbva.mx' }) === '#1464a5' && accountBrandInitials({ bankUrl: 'https://www.santander.com.mx' }) === 'SA' && accountBrandInitials({ bankUrl: 'https://fondos.example.com' }) === 'FO' && accountBrandInitials({ bankUrl: '' }) === '', accountBrandInitials({ bankUrl: 'https://fondos.example.com' }));
+  ok('logo de cuenta prioriza imagen sobre monograma y usa icono por defecto', accountLogoHTML({ type: 'credito', logo: testLogo, bankUrl: 'https://www.bbva.mx' }, 'lg').includes('<img src="' + testLogo + '"') && accountLogoHTML({ type: 'credito', logo: '', bankUrl: 'https://www.bbva.mx' }, 'lg').includes('>BB<') && accountLogoHTML({ type: 'credito', logo: '', bankUrl: '' }, 'lg').includes('<svg'));
+
+  openAccountDialog(travel.id);
+  ok('editar tarjeta muestra sección de imagen y URL del banco', !document.querySelector('#accBrandWrap').hidden && !document.querySelector('#accBankUrl').disabled && !document.querySelector('#accImagePick').disabled && !!document.querySelector('#accBrandPreview .icon'));
+  setVal('#accBankUrl', 'https://www.bbva.mx');
+  ok('URL del banco actualiza la vista previa con iniciales', document.querySelector('#accBrandPreview .acc-logo-mono')?.textContent === 'BB');
+  setVal('#accImageData', testLogo);
+  ok('imagen cargada se muestra en la vista previa y permite quitarla', document.querySelector('#accBrandPreview img')?.getAttribute('src') === testLogo && !document.querySelector('#accImageRemove').hidden);
+  await submitForm();
+  ok('editar tarjeta guarda imagen y URL del banco', travel.logo === testLogo && travel.bankUrl === 'https://www.bbva.mx/', JSON.stringify({ logo: (travel.logo || '').slice(0, 30), bankUrl: travel.bankUrl }));
+  setView('accounts');
+  const brandHero = document.querySelector('#viewContent .detail-panel .account-logo');
+  const brandSide = document.querySelector('#sideAccounts .side-account[data-id="' + travel.id + '"] .side-acc-icon');
+  ok('imagen del banco se muestra en el detalle y la barra lateral', !!brandHero?.querySelector('img[src="' + testLogo + '"]') && !!brandSide?.querySelector('img[src="' + testLogo + '"]') && document.querySelector('#viewContent .detail-title p')?.textContent.includes('bbva.mx'));
+
+  openAccountDialog(travel.id);
+  ok('editar tarjeta precarga imagen y URL del banco', document.querySelector('#accBankUrl').value === 'https://www.bbva.mx/' && document.querySelector('#accImageData').value === testLogo && document.querySelector('#accBrandPreview img')?.getAttribute('src') === testLogo && !document.querySelector('#accImageRemove').hidden);
+  document.querySelector('#accImageRemove').click();
+  ok('quitar imagen deja el monograma del banco', !document.querySelector('#accBrandPreview img') && document.querySelector('#accBrandPreview .acc-logo-mono')?.textContent === 'BB' && document.querySelector('#accImageRemove').hidden);
+  setVal('#accBankUrl', 'javascript:alert(1)');
+  await submitForm();
+  ok('URL de banco inválida se rechaza', !document.querySelector('#modalRoot').hidden && /URL de banco válida/i.test(document.querySelector('.form-error')?.textContent || '') && travel.bankUrl === 'https://www.bbva.mx/', document.querySelector('.form-error')?.textContent || 'sin error');
+  setVal('#accBankUrl', 'https://www.santander.com.mx');
+  await submitForm();
+  ok('guardar sin imagen usa el monograma de la nueva URL', travel.logo === '' && travel.bankUrl === 'https://www.santander.com.mx/' && document.querySelector('#viewContent .account-logo .acc-logo-mono')?.textContent === 'SA' && document.querySelector('#sideAccounts .side-account[data-id="' + travel.id + '"] .acc-logo-mono')?.textContent === 'SA', JSON.stringify({ logo: travel.logo, bankUrl: travel.bankUrl }));
+
+  openAccountDialog(travel.id);
+  setVal('#accType', 'banco');
+  ok('cuenta de banco (débito) también muestra imagen y URL del banco', !document.querySelector('#accBrandWrap').hidden && !document.querySelector('#accBankUrl').disabled);
+  setVal('#accType', 'efectivo');
+  ok('cuenta no bancaria oculta y deshabilita imagen y URL del banco', document.querySelector('#accBrandWrap').hidden && document.querySelector('#accBankUrl').disabled && document.querySelector('#accImageData').disabled && document.querySelector('#accImagePick').disabled);
+  document.querySelector('[data-action="close-modal"]')?.click();
+  await sleep(30);
 
   openAccountDialog();
   setVal('#accName', 'Crédito sin límite');
@@ -260,6 +316,11 @@ try {
     ok('botón editar cuenta abre el diálogo', !document.querySelector('#modalRoot').hidden && document.querySelector('#accName')?.value === 'Tarjeta Viajes Plus');
     closeModal(false);
     await sleep(20);
+
+    openAccountDialog(travel.id);
+    setVal('#accType', 'efectivo');
+    await submitForm();
+    ok('cambiar tarjeta a tipo no bancario quita imagen y URL', travel.type === 'efectivo' && travel.logo === '' && travel.bankUrl === '', JSON.stringify({ type: travel.type, logo: travel.logo, bankUrl: travel.bankUrl }));
 
     state.transactions = state.transactions.filter(t => t.accountId !== travel.id && t.toAccountId !== travel.id);
     state.accounts = state.accounts.filter(a => a.id !== travel.id);
@@ -751,6 +812,8 @@ try {
   ok('se genera imagen de prueba', !!blob);
   const processed = await fileToProfilePhoto(new File([blob], 'perfil.png', { type: 'image/png' }));
   ok('foto se recorta y comprime a cuadrado pequeño', validProfilePhoto(processed) && processed.indexOf('data:image/jpeg;base64,') === 0 && processed.length < 150000, processed.slice(0, 40) + ' len=' + processed.length);
+  const logoProcessed = await fileToAccountLogo(new File([blob], 'banco.png', { type: 'image/png' }));
+  ok('imagen de banco se recorta y comprime como logo', validAccountLogo(logoProcessed) && logoProcessed.indexOf('data:image/jpeg;base64,') === 0 && logoProcessed.length < 150000, logoProcessed.slice(0, 40) + ' len=' + logoProcessed.length);
   let rejected = false;
   try { await fileToProfilePhoto(new File(['hola'], 'x.txt', { type: 'text/plain' })); } catch (_) { rejected = true; }
   ok('archivo que no es imagen se rechaza', rejected);

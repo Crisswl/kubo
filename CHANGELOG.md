@@ -11,7 +11,8 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 - Fechas de corte y pago opcionales en tarjetas de crédito (día 1–31), con validación y ajuste al último día del mes cuando la fecha no existe.
 - Las fechas de corte y pago de cada tarjeta se repiten cada mes en el calendario de Pagos programados (ámbar para corte, azul para pago de tarjeta), con acceso directo para editar la tarjeta y resumen de próximas fechas en el detalle de la cuenta.
-- Pruebas funcionales para captura, edición, sanitización, validación y visualización en calendario de las fechas de tarjeta (248 en total).
+- Imagen o icono del banco en tarjetas de crédito y cuentas de tipo banco (débito): permite subir una imagen propia (JPG, PNG, WebP o GIF) o indicar la URL del banco para mostrar un monograma con sus iniciales y color. Se muestra en el detalle de la cuenta y en la barra lateral. La URL solo se guarda como referencia: Kubo no descarga nada de internet.
+- Pruebas funcionales para captura, edición, sanitización, validación y visualización en calendario de las fechas de tarjeta, y para imagen/URL del banco en cuentas y tarjetas (267 en total).
 
 ### Cambiado
 
