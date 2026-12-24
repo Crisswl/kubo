@@ -1,7 +1,7 @@
 # Política de Privacidad de Kubo
 
 **Aplicación:** Kubo 1.0.0 para macOS 13 o posterior
-**Documento:** versión 1.3 · **Última actualización:** 23 de diciembre de 2026
+**Documento:** versión 1.4 · **Última actualización:** 24 de diciembre de 2026
 **Responsable:** Crisswl · **Contacto:** onassiscrvz@gmail.com
 
 ## 1. Resumen
@@ -17,7 +17,7 @@ Kubo guarda únicamente en tu equipo la información que tú introduces o genera
 - **Cuentas:** nombre, tipo (efectivo, banco, crédito, ahorro o inversión), saldo inicial, color y, en tarjetas de crédito, límite de crédito y fechas de corte y pago. En cuentas de banco y tarjetas de crédito puede guardarse la URL del banco, el icono obtenido de ese sitio o una imagen propia (recortada a un cuadrado de hasta 256 px y guardada cifrada).
 - **Movimientos:** tipo (ingreso, gasto o transferencia), importe, cuenta de origen y destino, categoría, contacto asociado, fecha y nota.
 - **Presupuestos:** categoría y límite mensual.
-- **Pagos programados:** nombre, importe, frecuencia (mensual o anual), día, mes, cuenta y categoría. Si decides añadir un pago al Calendario de Apple, Kubo genera un archivo `.ics` temporal con esos datos y lo abre en Calendario para que tú confirmes la importación; la app no accede a tus calendarios ni eventos.
+- **Pagos programados:** nombre, importe, frecuencia (mensual o anual), día, mes, cuenta y categoría. Si decides vincular un pago con el Calendario de Apple, Kubo guarda los identificadores de los eventos que crea y escribe en ellos el nombre, importe, cuenta, categoría y frecuencia del pago junto con la marca «Creado desde Kubo»; para ello necesitas conceder permiso de acceso a Calendario. Kubo solo crea, actualiza y elimina eventos suyos, y no accede a tus calendarios si no usas esta función.
 - **Contactos y beneficiarios:** nombre y detalle opcional que agregas manualmente dentro de la app. Kubo **no** accede a la app Contactos de macOS ni importa su información.
 - **Ajustes y preferencias:** moneda, tema, color de acento, tamaño de fuente, pestañas visibles, aspecto de la interfaz, formato de cantidades, filas y campos de transacción, categorías personalizadas, preferencias de privacidad en pantalla, opciones de seguridad (verificador del PIN, tiempo de bloqueo automático, bloqueo al ocultar) y registro de aceptación legal (versión y fecha).
 - **Foto de perfil opcional:** la imagen que elijas se recorta a 256 × 256 px, se convierte a JPEG y se guarda cifrada dentro del archivo de datos. No se usa la cámara ni la fototeca.
@@ -34,7 +34,7 @@ Los datos locales se usan exclusivamente para mostrar tus finanzas, calcular sal
 
 - **Descarga opcional del icono del banco:** la página de Kubo no tiene acceso a la red (`default-src 'none'`, `connect-src 'none'`, sin `fetch`, `XMLHttpRequest`, WebSocket, CDN ni fuentes remotas) y `Info.plist` declara `NSAllowsArbitraryLoads = false`. La única conexión es una petición HTTPS directa desde el contenedor nativo al sitio del banco que tú indiques, mediante una sesión efímera (sin cookies ni caché persistente, tiempo máximo limitado), para leer su página y descargar su icono. Esa petición revela al sitio tu dirección IP y datos técnicos estándar (como el agente de usuario), igual que al visitar la web; el desarrollador no recibe ni almacena esa información y no se envían datos financieros. La página web no se muestra ni se ejecuta en ningún navegador. Si no usas esta función, Kubo no se conecta a internet.
 - **WebView aislada:** `WKWebView` con almacén no persistente, navegación limitada al HTML embebido, bloqueo de ventanas nuevas y sin extras de desarrollador.
-- **Sin permisos del sistema:** Kubo no usa el Llavero, la cámara, el micrófono, la ubicación, los contactos ni la fototeca, y no accede a tu calendario. Para añadir un pago programado al Calendario de Apple escribe un archivo `.ics` temporal (permisos `0600`, eliminado a los pocos minutos o al cerrar la app) y lo abre en Calendario mediante macOS; la importación la confirmas tú y la app no lee ni modifica tus eventos. El único acceso a archivos es el panel de selección de la foto de perfil o de la imagen del banco.
+- **Permiso de Calendario opcional:** Kubo no usa el Llavero, la cámara, el micrófono, la ubicación, los contactos ni la fototeca, y no accede a tu calendario salvo que tú lo pidas. Al añadir, actualizar o quitar un pago programado vinculado, Kubo solicita permiso de acceso completo a Calendario mediante EventKit; el sistema muestra su propio diálogo de autorización y puedes revocarlo en Ajustes del Sistema → Privacidad y seguridad → Calendarios. Kubo usa ese permiso solo para crear, actualizar y eliminar los eventos que crea, identificados con la marca «Creado desde Kubo», y no lee ni modifica otros eventos. El único acceso a archivos es el panel de selección de la foto de perfil o de la imagen del banco.
 - **Sin terceros:** no hay analítica, informes de fallos, publicidad, sincronización en la nube, conexión bancaria ni actualizador automático. Kubo no usa servicios de iconos de terceros: solo intenta leer el icono del dominio indicado.
 - **Nota sobre el README del repositorio:** las insignias (badges) del `README.md` son imágenes alojadas en `img.shields.io` que GitHub carga al mostrar la página del repositorio. No forman parte de la app y la app no las solicita.
 
@@ -49,7 +49,7 @@ Más detalle en [PRIVACIDAD-Y-ACCESIBILIDAD.md](PRIVACIDAD-Y-ACCESIBILIDAD.md) y
 Los datos se conservan en tu Mac hasta que los elimines. Como no hay servidores ni cuentas, no existe tratamiento remoto por parte del desarrollador ni solicitudes de acceso que deban enviarse a un tercero. Puedes:
 
 - Corregir o eliminar elementos concretos dentro de la app.
-- Usar **Ajustes → Datos → Eliminar todos los datos**, que borra `data.enc` y las copias corruptas y guarda un estado vacío (conservando solo la aceptación legal vigente).
+- Usar **Ajustes → Datos → Eliminar todos los datos**, que intenta quitar antes del Calendario de Apple los eventos vinculados creados por Kubo (si hay permiso), borra `data.enc` y las copias corruptas y guarda un estado vacío (conservando solo la aceptación legal vigente). Si el permiso de Calendario está revocado o no hay acceso, algún evento creado por Kubo podría permanecer en tu calendario y puedes borrarlo manualmente.
 - Borrar manualmente la carpeta `~/Library/Application Support/Kubo/` cuando la app esté cerrada.
 
 Si olvidas tu PIN, deberás eliminar los datos para volver a entrar. Las copias de seguridad son responsabilidad tuya.

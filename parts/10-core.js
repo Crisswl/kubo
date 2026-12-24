@@ -4,8 +4,8 @@
    ============================================================ */
 'use strict';
 
-const LEGAL_VERSION = '1.3';
-const LEGAL_DATE = '23 de diciembre de 2026';
+const LEGAL_VERSION = '1.4';
+const LEGAL_DATE = '24 de diciembre de 2026';
 
 const STORAGE_KEY = 'kubo.v1';
 const APP_VERSION = 1;
@@ -626,7 +626,10 @@ function sanitizeState(input) {
     day: clamp(Number.isFinite(Number(r.day)) ? Math.round(Number(r.day)) : 1, 1, 31),
     month: clamp(Number.isFinite(Number(r.month)) ? Math.round(Number(r.month)) : 1, 1, 12),
     accountId: typeof r.accountId === 'string' ? r.accountId : '',
-    category: allowedExpenseCats.includes(r.category) ? r.category : 'Otros'
+    category: allowedExpenseCats.includes(r.category) ? r.category : 'Otros',
+    calendarEventIds: Array.isArray(r.calendarEventIds)
+      ? [...new Set(r.calendarEventIds.filter(x => typeof x === 'string' && x.length > 0 && x.length <= 300))].slice(0, 60)
+      : []
   })) : [];
   out.settings.currency = CURRENCIES[s.currency] ? s.currency : 'MXN';
   out.settings.hideAmounts = !!s.hideAmounts;

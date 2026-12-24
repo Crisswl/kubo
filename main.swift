@@ -1,16 +1,17 @@
 import Cocoa
 import WebKit
 import CryptoKit
+import EventKit
 import UniformTypeIdentifiers
 
 // Kubo · contenedor nativo de macOS.
 // - Carga el HTML embebido en un WKWebView sin acceso a red; solo el icono opcional
 //   del banco se descarga bajo petición del usuario mediante URLSession efímera.
-// - Para añadir un pago programado al Calendario de Apple, escribe un .ics temporal
-//   bajo petición del usuario y lo abre en Calendario; no accede a EventKit ni pide
-//   permisos de calendario.
+// - Para vincular pagos programados con el Calendario de Apple usa EventKit y pide
+//   permiso de acceso completo a Calendario únicamente cuando el usuario lo solicita;
+//   crea, actualiza y elimina solo los eventos creados por Kubo.
 // - Cifra los datos en reposo con AES-256-GCM y una clave local protegida por permisos.
-// - No usa el Llavero de macOS ni solicita permisos del sistema.
+// - No usa el Llavero de macOS; el único permiso del sistema que puede pedir es Calendario.
 // - El almacenamiento web es no persistente: no quedan copias en claro.
 
 let kuboBundleHTML = "kubo"
@@ -29,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var key: SymmetricKey?
     var terminationPending = false
     var htmlURL: URL?
-    var calendarTempFiles: [URL] = []
+    lazy var eventStore = EKEventStore()
 
     let fileManager = FileManager.default
     lazy var dataDir: URL = {
@@ -124,7 +125,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        cleanupCalendarFiles()
         if terminationPending { return .terminateNow }
         terminationPending = true
         guard let webView = webView else { return .terminateNow }
@@ -228,74 +228,204 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let id = body["id"] as? String, let url = body["url"] as? String {
                 fetchSiteIcon(requestId: id, rawUrl: url)
             }
-        case "add-to-calendar":
-            if let id = body["id"] as? String, let ics = body["ics"] as? String {
-                addToCalendar(requestId: id, ics: ics)
+        case "calendar-sync":
+            if let id = body["id"] as? String, let action = body["action"] as? String,
+               let items = body["items"] as? [[String: Any]] {
+                calendarSync(requestId: id, action: action, items: items)
             }
         default:
             break
         }
     }
 
-    // MARK: - Calendario de Apple (.ics solo bajo petición del usuario)
+    // MARK: - Calendario de Apple (EventKit, solo bajo petición del usuario)
 
-    func sendCalendarResult(id: String, ok: Bool, error: String?) {
-        let js = "window.__KUBO_CALENDAR_RESULT__ && window.__KUBO_CALENDAR_RESULT__(" + jsStringLiteral(id) + "," + (ok ? "true" : "false") + "," + (error.map(jsStringLiteral) ?? "null") + ")"
+    func calendarError(_ message: String) -> NSError {
+        NSError(domain: "KuboCalendar", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    func sendCalendarResult(id: String, payload: [String: Any]) {
+        let json: String
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+           let text = String(data: data, encoding: .utf8) {
+            json = text
+        } else {
+            json = "{\"ok\":false,\"error\":\"No se pudo preparar la respuesta de Calendario.\"}"
+        }
+        let js = "window.__KUBO_CALENDAR_RESULT__ && window.__KUBO_CALENDAR_RESULT__(" + jsStringLiteral(id) + "," + json + ")"
         DispatchQueue.main.async { [weak self] in self?.webView?.evaluateJavaScript(js, completionHandler: nil) }
     }
 
-    func cleanupCalendarFiles() {
-        for url in calendarTempFiles { try? fileManager.removeItem(at: url) }
-        calendarTempFiles.removeAll()
+    func calendarPermissionError(_ detail: String) -> String {
+        return detail + " Actívalo en Ajustes del Sistema → Privacidad y seguridad → Calendarios."
     }
 
-    func addToCalendar(requestId: String, ics: String) {
-        let text = ics.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= 300_000,
-              text.hasPrefix("BEGIN:VCALENDAR"), text.contains("BEGIN:VEVENT"),
-              text.hasSuffix("END:VCALENDAR"), !ics.contains("\0") else {
-            sendCalendarResult(id: requestId, ok: false, error: "El evento del calendario no es válido.")
-            return
-        }
-        let fileURL = fileManager.temporaryDirectory.appendingPathComponent("kubo-calendario-\(UUID().uuidString).ics")
-        do {
-            guard let data = ics.data(using: .utf8) else {
-                sendCalendarResult(id: requestId, ok: false, error: "No se pudo preparar el archivo para Calendario.")
+    func ensureCalendarAccess(_ completion: @escaping (Bool, String?) -> Void) {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        if #available(macOS 14.0, *) {
+            if status == .fullAccess {
+                completion(true, nil)
                 return
             }
-            try data.write(to: fileURL, options: [.atomic])
-            setPermissions(fileURL, 0o600)
-        } catch {
-            sendCalendarResult(id: requestId, ok: false, error: "No se pudo preparar el archivo para Calendario.")
-            return
-        }
-        calendarTempFiles.append(fileURL)
-        let finish: (Bool, String?) -> Void = { [weak self] success, message in
-            guard let self = self else { return }
-            if !success {
-                try? self.fileManager.removeItem(at: fileURL)
-                self.calendarTempFiles.removeAll { $0 == fileURL }
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in
-                    try? self?.fileManager.removeItem(at: fileURL)
-                    self?.calendarTempFiles.removeAll { $0 == fileURL }
-                }
+            if status == .denied || status == .restricted {
+                completion(false, calendarPermissionError("Kubo no tiene permiso para acceder a Calendario."))
+                return
             }
-            self.sendCalendarResult(id: requestId, ok: success, error: message)
-        }
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = true
-        if let calendarURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
-            NSWorkspace.shared.open([fileURL], withApplicationAt: calendarURL, configuration: config) { _, error in
-                if let error = error {
-                    finish(false, "No se pudo abrir el Calendario de Apple: " + error.localizedDescription)
-                } else {
-                    finish(true, nil)
+            if status == .writeOnly {
+                completion(false, calendarPermissionError("Kubo necesita acceso completo a Calendario para actualizar o quitar eventos."))
+                return
+            }
+            eventStore.requestFullAccessToEvents { [weak self] granted, error in
+                DispatchQueue.main.async {
+                    if granted { completion(true, nil) }
+                    else {
+                        let base = error?.localizedDescription ?? "Kubo no tiene permiso para acceder a Calendario."
+                        completion(false, self?.calendarPermissionError(base) ?? base)
+                    }
                 }
             }
         } else {
-            let opened = NSWorkspace.shared.open(fileURL)
-            finish(opened, opened ? nil : "No se encontró el Calendario de Apple.")
+            if status == .authorized {
+                completion(true, nil)
+                return
+            }
+            if status == .denied || status == .restricted {
+                completion(false, calendarPermissionError("Kubo no tiene permiso para acceder a Calendario."))
+                return
+            }
+            eventStore.requestAccess(to: .event) { [weak self] granted, error in
+                DispatchQueue.main.async {
+                    if granted { completion(true, nil) }
+                    else {
+                        let base = error?.localizedDescription ?? "Kubo no tiene permiso para acceder a Calendario."
+                        completion(false, self?.calendarPermissionError(base) ?? base)
+                    }
+                }
+            }
+        }
+    }
+
+    func intValue(_ value: Any?) -> Int? {
+        if let n = value as? NSNumber { return n.intValue }
+        if let i = value as? Int { return i }
+        if let s = value as? String { return Int(s) }
+        return nil
+    }
+
+    func writableCalendar() -> EKCalendar? {
+        if let def = eventStore.defaultCalendarForNewEvents, def.allowsContentModifications { return def }
+        return eventStore.calendars(for: .event).first { $0.allowsContentModifications }
+    }
+
+    func parseCalendarDate(_ value: String, hour: Int, minute: Int) -> Date? {
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]),
+              y >= 2000, y <= 2200, m >= 1, m <= 12, d >= 1, d <= 31 else { return nil }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone.current
+        var comps = DateComponents()
+        comps.year = y; comps.month = m; comps.day = d; comps.hour = hour; comps.minute = minute; comps.second = 0
+        guard let date = cal.date(from: comps) else { return nil }
+        let back = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        guard back.year == y, back.month == m, back.day == d, back.hour == hour, back.minute == minute else { return nil }
+        return date
+    }
+
+    func removeCalendarEvent(_ identifier: String) {
+        guard !identifier.isEmpty, identifier.count <= 300,
+              let event = eventStore.event(withIdentifier: identifier) else { return }
+        guard (event.notes ?? "").contains("Creado desde Kubo") else { return }
+        try? eventStore.remove(event, span: .futureEvents, commit: true)
+    }
+
+    func createCalendarEvents(for item: [String: Any], calendar: EKCalendar) throws -> [String] {
+        let title = String(((item["title"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+        guard !title.isEmpty else { throw calendarError("El pago no tiene título.") }
+        var notes = String(((item["notes"] as? String) ?? "").prefix(2000))
+        if !notes.contains("Creado desde Kubo") { notes += (notes.isEmpty ? "" : "\n") + "Creado desde Kubo" }
+        guard let specs = item["events"] as? [[String: Any]], !specs.isEmpty, specs.count <= 48 else {
+            throw calendarError("El pago no tiene fechas válidas para Calendario.")
+        }
+        var created: [String] = []
+        do {
+            for spec in specs {
+                guard let dateStr = spec["date"] as? String else { throw calendarError("Fecha de pago no válida.") }
+                let hour = max(0, min(23, intValue(spec["hour"]) ?? 9))
+                let minute = max(0, min(59, intValue(spec["minute"]) ?? 0))
+                let duration = max(5, min(240, intValue(spec["durationMinutes"]) ?? 30))
+                guard let start = parseCalendarDate(dateStr, hour: hour, minute: minute) else {
+                    throw calendarError("Fecha de pago no válida.")
+                }
+                let event = EKEvent(eventStore: eventStore)
+                event.calendar = calendar
+                event.title = title
+                event.notes = notes
+                event.startDate = start
+                event.endDate = start.addingTimeInterval(TimeInterval(duration * 60))
+                event.addAlarm(EKAlarm(relativeOffset: -30 * 60))
+                if let rec = spec["recurrence"] as? [String: Any], let freq = rec["frequency"] as? String {
+                    let day = intValue(rec["dayOfMonth"]) ?? 1
+                    guard day >= 1 && day <= 31 else { throw calendarError("Día de repetición no válido.") }
+                    let rule: EKRecurrenceRule
+                    if freq == "yearly" {
+                        let month = intValue(rec["month"]) ?? 1
+                        guard month >= 1 && month <= 12 else { throw calendarError("Mes de repetición no válido.") }
+                        rule = EKRecurrenceRule(recurrenceWith: .yearly, interval: 1, daysOfTheWeek: nil, daysOfTheMonth: [NSNumber(value: day)], monthsOfTheYear: [NSNumber(value: month)], weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
+                    } else {
+                        rule = EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, daysOfTheWeek: nil, daysOfTheMonth: [NSNumber(value: day)], monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
+                    }
+                    event.recurrenceRules = [rule]
+                }
+                try eventStore.save(event, span: .thisEvent, commit: true)
+                if let eid = event.eventIdentifier { created.append(eid) }
+            }
+        } catch {
+            for eid in created { removeCalendarEvent(eid) }
+            throw error
+        }
+        guard !created.isEmpty else { throw calendarError("No se pudo crear el evento en Calendario.") }
+        return created
+    }
+
+    func calendarSync(requestId: String, action: String, items: [[String: Any]]) {
+        guard action == "save" || action == "remove", items.count <= 200 else {
+            sendCalendarResult(id: requestId, payload: ["ok": false, "error": "Solicitud de Calendario no válida."])
+            return
+        }
+        ensureCalendarAccess { [weak self] granted, error in
+            guard let self = self else { return }
+            guard granted else {
+                self.sendCalendarResult(id: requestId, payload: ["ok": false, "error": error ?? "Kubo no tiene permiso para acceder a Calendario."])
+                return
+            }
+            var results: [[String: Any]] = []
+            if action == "remove" {
+                for item in items {
+                    let rid = String((item["recurringId"] as? String) ?? "")
+                    let ids = (item["eventIds"] as? [String]) ?? []
+                    for eid in ids.prefix(60) { self.removeCalendarEvent(eid) }
+                    results.append(["recurringId": rid, "eventIds": []])
+                }
+                self.sendCalendarResult(id: requestId, payload: ["ok": true, "results": results])
+                return
+            }
+            let calendar = self.writableCalendar()
+            for item in items {
+                let rid = String((item["recurringId"] as? String) ?? "")
+                let oldIds = (item["eventIds"] as? [String]) ?? []
+                for eid in oldIds.prefix(60) { self.removeCalendarEvent(eid) }
+                guard let calendar = calendar else {
+                    results.append(["recurringId": rid, "eventIds": [], "error": "No hay un calendario modificable en la app Calendario."])
+                    continue
+                }
+                do {
+                    let newIds = try self.createCalendarEvents(for: item, calendar: calendar)
+                    results.append(["recurringId": rid, "eventIds": newIds])
+                } catch {
+                    results.append(["recurringId": rid, "eventIds": [], "error": error.localizedDescription])
+                }
+            }
+            self.sendCalendarResult(id: requestId, payload: ["ok": true, "results": results])
         }
     }
 

@@ -32,6 +32,10 @@
   <string>NSApplication</string>
   <key>NSHumanReadableCopyright</key>
   <string>Kubo · Finanzas personales locales</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Kubo usa tu calendario solo cuando lo pides para añadir, actualizar o quitar tus pagos programados.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Kubo usa tu calendario solo cuando lo pides para añadir, actualizar o quitar tus pagos programados.</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsArbitraryLoads</key>

@@ -20,43 +20,7 @@ function creditEventCardHTML(o) {
     '<button type="button" class="icon-action" data-action="edit-account" data-id="' + escapeHTML(acc.id) + '" title="Editar tarjeta" aria-label="Editar ' + escapeHTML(acc.name) + '">' + icon('edit', 'sm') + '</button>' +
     '</div>';
 }
-/* ---------- exportar pagos programados al Calendario de Apple (.ics) ---------- */
-function icsEscape(value) {
-  return String(value == null ? '' : value)
-    .replace(/\\/g, '\\\\')
-    .replace(/\r\n|\r|\n/g, '\\n')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,');
-}
-function icsFold(line) {
-  const text = String(line);
-  if (typeof TextEncoder === 'undefined') return text;
-  const encoder = new TextEncoder();
-  if (encoder.encode(text).length <= 75) return text;
-  const parts = [];
-  let current = '';
-  let bytes = 0;
-  for (const ch of text) {
-    const size = encoder.encode(ch).length;
-    if (bytes + size > 75) {
-      parts.push(current);
-      current = ' ' + ch;
-      bytes = 1 + size;
-    } else {
-      current += ch;
-      bytes += size;
-    }
-  }
-  if (current) parts.push(current);
-  return parts.join('\r\n');
-}
-function icsUtcStamp(d) {
-  return d.getUTCFullYear() + pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate()) + 'T' +
-    pad2(d.getUTCHours()) + pad2(d.getUTCMinutes()) + pad2(d.getUTCSeconds()) + 'Z';
-}
-function icsLocalDateTime(d, hour, minute) {
-  return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + 'T' + pad2(hour) + pad2(minute) + '00';
-}
+/* ---------- vincular pagos programados con el Calendario de Apple (EventKit) ---------- */
 function nextRecurringDate(r, fromDate) {
   const raw = fromDate || todayDate();
   const from = new Date(raw.getFullYear(), raw.getMonth(), raw.getDate());
@@ -91,146 +55,172 @@ function recurringCalendarEvents(r, fromDate) {
   if (!eachMonth && !eachYear) {
     return [{
       date: start,
-      rrule: monthly ? 'FREQ=MONTHLY;BYMONTHDAY=' + day : 'FREQ=YEARLY;BYMONTH=' + (monthIdx + 1) + ';BYMONTHDAY=' + day
+      recurrence: monthly
+        ? { frequency: 'monthly', dayOfMonth: day }
+        : { frequency: 'yearly', month: monthIdx + 1, dayOfMonth: day }
     }];
   }
   const out = [];
   if (eachMonth) {
     for (let i = 0; i < 24; i++) {
       const m = new Date(start.getFullYear(), start.getMonth() + i, 1);
-      out.push({ date: new Date(m.getFullYear(), m.getMonth(), clampDayToMonth(m.getFullYear(), m.getMonth(), day)), rrule: '' });
+      out.push({ date: new Date(m.getFullYear(), m.getMonth(), clampDayToMonth(m.getFullYear(), m.getMonth(), day)), recurrence: null });
     }
   } else {
     for (let i = 0; i < 8; i++) {
       const y = start.getFullYear() + i;
-      out.push({ date: new Date(y, 1, clampDayToMonth(y, 1, day)), rrule: '' });
+      out.push({ date: new Date(y, 1, clampDayToMonth(y, 1, day)), recurrence: null });
     }
   }
   return out;
 }
-function buildRecurringsICS(recurrings, options) {
-  const opts = options || {};
-  const from = opts.from || todayDate();
-  const stamp = opts.stamp || new Date();
-  const stampTxt = icsUtcStamp(stamp);
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Kubo//Finanzas personales//ES',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    'X-WR-CALNAME:Kubo'
-  ];
-  for (const r of (Array.isArray(recurrings) ? recurrings : [])) {
-    if (!r) continue;
-    const uidBase = String(r.id || 'pago').replace(/[^A-Za-z0-9_-]/g, '') || 'pago';
-    const day = Math.max(1, Math.min(31, Math.round(Number(r.day) || 1)));
-    const freq = r.frequency === 'anual'
+function recurringCalendarNotes(r) {
+  const day = Math.max(1, Math.min(31, Math.round(Number(r.day) || 1)));
+  return [
+    'Pago programado: ' + r.name,
+    'Monto: ' + formatMoney(r.amount),
+    'Cuenta: ' + accountName(r.accountId),
+    'Categoría: ' + r.category,
+    r.frequency === 'anual'
       ? 'Frecuencia: anual (mes ' + (Number(r.month) || 1) + ', día ' + day + ')'
-      : 'Frecuencia: mensual (día ' + day + ')';
-    const description = icsEscape([
-      'Pago programado: ' + r.name,
-      'Monto: ' + formatMoney(r.amount),
-      'Cuenta: ' + accountName(r.accountId),
-      'Categoría: ' + r.category,
-      freq,
-      'Si el día no existe en el mes, se usa el último día.',
-      'Creado desde Kubo'
-    ].join('\n'));
-    const summary = icsEscape('Pago programado: ' + r.name);
-    for (const ev of recurringCalendarEvents(r, from)) {
-      const ds = ymd(ev.date);
-      lines.push(
-        'BEGIN:VEVENT',
-        'UID:kubo-' + uidBase + '-' + ds + '@kubo.local',
-        'DTSTAMP:' + stampTxt,
-        'DTSTART:' + icsLocalDateTime(ev.date, 9, 0),
-        'DTEND:' + icsLocalDateTime(ev.date, 9, 30),
-        'SUMMARY:' + summary,
-        'DESCRIPTION:' + description
-      );
-      if (ev.rrule) lines.push('RRULE:' + ev.rrule);
-      lines.push(
-        'BEGIN:VALARM',
-        'ACTION:DISPLAY',
-        'DESCRIPTION:' + icsEscape('Recordatorio: ' + r.name),
-        'TRIGGER:-PT30M',
-        'END:VALARM',
-        'END:VEVENT'
-      );
-    }
-  }
-  lines.push('END:VCALENDAR');
-  return lines.map(icsFold).join('\r\n') + '\r\n';
+      : 'Frecuencia: mensual (día ' + day + ')',
+    'Si el día no existe en el mes, se usa el último día.',
+    'Creado desde Kubo'
+  ].join('\n');
 }
-function buildRecurringICS(r, options) {
-  return buildRecurringsICS(r ? [r] : [], options);
+function recurringCalendarItem(r, options) {
+  const opts = options || {};
+  return {
+    recurringId: r.id,
+    eventIds: Array.isArray(r.calendarEventIds) ? r.calendarEventIds.slice(0, 60) : [],
+    title: 'Pago programado: ' + r.name,
+    notes: recurringCalendarNotes(r),
+    events: recurringCalendarEvents(r, opts.from || todayDate()).map(ev => ({
+      date: ymd(ev.date),
+      hour: 9,
+      minute: 0,
+      durationMinutes: 30,
+      recurrence: ev.recurrence || null
+    }))
+  };
+}
+function recurringInCalendar(r) {
+  return !!(r && Array.isArray(r.calendarEventIds) && r.calendarEventIds.length > 0);
+}
+function recurringCalendarRemoveItem(r) {
+  return {
+    recurringId: r.id,
+    eventIds: Array.isArray(r.calendarEventIds) ? r.calendarEventIds.slice(0, 60) : []
+  };
 }
 
-/* ---------- puente nativo: abrir el .ics en el Calendario de Apple ---------- */
+/* ---------- puente nativo: crear, actualizar y quitar eventos con EventKit ---------- */
 const calendarRequests = {};
 let calendarSeq = 0;
-function requestAddToCalendar(ics) {
+function requestCalendarSync(action, items) {
   return new Promise((resolve, reject) => {
-    if (typeof window.__KUBO_ADD_TO_CALENDAR__ === 'function') {
-      Promise.resolve().then(() => window.__KUBO_ADD_TO_CALENDAR__(ics)).then(result => {
-        if (result === false) reject(new Error('No se pudo abrir el Calendario de Apple.'));
-        else if (result && result.ok === false) reject(new Error(result.error || 'No se pudo abrir el Calendario de Apple.'));
-        else resolve(true);
-      }, err => reject(new Error(err && err.message ? err.message : 'No se pudo abrir el Calendario de Apple.')));
+    if (typeof window.__KUBO_CALENDAR_SYNC__ === 'function') {
+      Promise.resolve().then(() => window.__KUBO_CALENDAR_SYNC__(action, items)).then(result => {
+        if (result === false) reject(new Error('No se pudo actualizar el Calendario de Apple.'));
+        else if (result && result.ok === false) reject(new Error(result.error || 'No se pudo actualizar el Calendario de Apple.'));
+        else resolve(result && Array.isArray(result.results) ? result.results : (Array.isArray(result) ? result : []));
+      }, err => reject(new Error(err && err.message ? err.message : 'No se pudo actualizar el Calendario de Apple.')));
       return;
     }
     if (!IS_NATIVE || !NATIVE_BRIDGE) {
-      reject(new Error('Añadir al Calendario de Apple solo está disponible en la app de macOS.'));
+      reject(new Error('La vinculación con el Calendario de Apple solo está disponible en la app de macOS.'));
       return;
     }
     const id = 'calendar-' + (++calendarSeq);
     const timer = setTimeout(() => {
       if (!calendarRequests[id]) return;
       delete calendarRequests[id];
-      reject(new Error('El Calendario de Apple tardó demasiado en abrir.'));
-    }, 15000);
+      reject(new Error('Calendario tardó demasiado en responder.'));
+    }, 20000);
     calendarRequests[id] = { resolve, reject, timer };
-    if (!nativePost({ type: 'add-to-calendar', id, ics })) {
+    if (!nativePost({ type: 'calendar-sync', id, action, items })) {
       clearTimeout(timer);
       delete calendarRequests[id];
-      reject(new Error('No se pudo abrir el Calendario de Apple.'));
+      reject(new Error('No se pudo contactar con el Calendario de Apple.'));
     }
   });
 }
-function onCalendarResult(id, ok, error) {
+function onCalendarResult(id, payload) {
   const pending = calendarRequests[String(id)];
   if (!pending) return;
   clearTimeout(pending.timer);
   delete calendarRequests[String(id)];
-  if (ok) pending.resolve(true);
-  else pending.reject(new Error(typeof error === 'string' && error ? error : 'No se pudo abrir el Calendario de Apple.'));
+  if (payload && payload.ok) pending.resolve(Array.isArray(payload.results) ? payload.results : []);
+  else pending.reject(new Error(payload && payload.error ? payload.error : 'No se pudo actualizar el Calendario de Apple.'));
 }
 window.__KUBO_CALENDAR_RESULT__ = onCalendarResult;
 
-async function addRecurringToCalendar(id) {
-  const r = state.recurrings.find(x => x.id === id);
-  if (!r) return;
+async function syncRecurringsToCalendar(ids) {
+  const list = (Array.isArray(ids) ? ids : [ids]).map(id => state.recurrings.find(r => r.id === id)).filter(Boolean);
+  if (!list.length) return false;
+  const wasLinked = list.some(r => recurringInCalendar(r));
+  const items = list.map(r => recurringCalendarItem(r));
   try {
-    const ics = buildRecurringICS(r);
-    await requestAddToCalendar(ics);
-    showToast('Se abrió Calendario para añadir «' + r.name + '». Confirma la importación.');
+    const results = await requestCalendarSync('save', items);
+    const byId = {};
+    for (const res of results) if (res && typeof res.recurringId === 'string') byId[res.recurringId] = res;
+    const failed = [];
+    for (const r of list) {
+      const res = byId[r.id];
+      if (res && !res.error) {
+        r.calendarEventIds = Array.isArray(res.eventIds) ? res.eventIds.filter(x => typeof x === 'string' && x).slice(0, 60) : [];
+        if (!r.calendarEventIds.length) failed.push(r.name + ': Calendario no devolvió el evento');
+      } else {
+        r.calendarEventIds = [];
+        failed.push(r.name + ': ' + (res && res.error ? res.error : 'No se pudo crear el evento'));
+      }
+    }
+    saveState();
+    renderAll();
+    if (failed.length) {
+      showToast('No se pudo completar la vinculación con Calendario: ' + failed.join(' · '), 'error');
+      return false;
+    }
+    if (list.length === 1) {
+      showToast('«' + list[0].name + '» ' + (wasLinked ? 'actualizado' : 'añadido') + ' en el Calendario de Apple');
+    } else {
+      showToast(list.length + ' pagos programados ' + (wasLinked ? 'sincronizados' : 'añadidos') + ' en el Calendario de Apple');
+    }
+    return true;
   } catch (err) {
-    showToast(err && err.message ? err.message : 'No se pudo añadir al Calendario de Apple.', 'error');
+    showToast(err && err.message ? err.message : 'No se pudo actualizar el Calendario de Apple.', 'error');
+    return false;
   }
+}
+async function addRecurringToCalendar(id) {
+  return syncRecurringsToCalendar([id]);
 }
 async function addAllRecurringsToCalendar() {
   if (!state.recurrings.length) {
     showToast('No hay pagos programados para añadir.', 'error');
-    return;
+    return false;
   }
+  return syncRecurringsToCalendar(state.recurrings.map(r => r.id));
+}
+async function removeRecurringFromCalendar(id) {
+  const r = state.recurrings.find(x => x.id === id);
+  if (!r || !recurringInCalendar(r)) return false;
   try {
-    const ics = buildRecurringsICS(state.recurrings);
-    await requestAddToCalendar(ics);
-    showToast('Se abrió Calendario con ' + state.recurrings.length + (state.recurrings.length === 1 ? ' pago programado' : ' pagos programados') + '. Confirma la importación.');
+    await requestCalendarSync('remove', [recurringCalendarRemoveItem(r)]);
+    r.calendarEventIds = [];
+    saveState();
+    renderAll();
+    showToast('«' + r.name + '» quitado del Calendario de Apple');
+    return true;
   } catch (err) {
-    showToast(err && err.message ? err.message : 'No se pudo añadir al Calendario de Apple.', 'error');
+    showToast(err && err.message ? err.message : 'No se pudo quitar del Calendario de Apple.', 'error');
+    return false;
   }
+}
+async function detachAllCalendarEvents() {
+  const linked = state.recurrings.filter(r => recurringInCalendar(r));
+  if (!linked.length) return;
+  try { await requestCalendarSync('remove', linked.map(r => recurringCalendarRemoveItem(r))); } catch (_) {}
 }
 
 function renderRecurring(el) {
@@ -256,8 +246,9 @@ function renderRecurring(el) {
     return;
   }
   const legend = 'Rojo: pendiente · Verde: pagado' + (hasCreditDates ? ' · Ámbar: corte · Azul: pago de tarjeta' : '');
+  const linkedCount = state.recurrings.filter(recurringInCalendar).length;
   const allCalendarBtn = state.recurrings.length
-    ? '<button type="button" class="btn small" data-action="add-all-to-calendar">' + icon('calendar', 'sm') + ' Añadir todos a Calendario</button>'
+    ? '<button type="button" class="btn small" data-action="add-all-to-calendar">' + icon('calendar', 'sm') + (linkedCount ? ' Sincronizar con Calendario' : ' Añadir todos a Calendario') + '</button>'
     : '';
   html += '<div class="calendar-card card"><div class="calendar-head"><h2>' + escapeHTML(cap(monthLabel(ui.month))) + '</h2><div class="calendar-tools"><span class="hint">' + escapeHTML(legend) + '</span>' + allCalendarBtn + '</div></div>' +
     '<div class="calendar-weekdays">' + WEEKDAYS_SHORT.map(d => '<span>' + d + '</span>').join('') + '</div><div class="calendar-grid">';
@@ -332,7 +323,11 @@ function renderRecurring(el) {
           '<div class="pay-meta">' + escapeHTML(r.category) + ' · ' + escapeHTML(accountName(r.accountId)) + ' <span class="badge freq">' + (r.frequency === 'anual' ? 'Anual' : 'Mensual') + '</span></div></div>' +
           '<div class="pay-amount money">' + escapeHTML(formatMoney(r.amount)) + '</div>' +
           (status.key === 'paid' ? '<span class="badge paid">' + icon('check', 'sm') + ' Pagado</span>' : '<button class="btn small primary" data-action="mark-paid" data-id="' + escapeHTML(r.id) + '" data-date="' + escapeHTML(o.date) + '">' + icon('check', 'sm') + ' Marcar pagado</button>') +
-          '<button type="button" class="icon-action" data-action="add-to-calendar" data-id="' + escapeHTML(r.id) + '" title="Añadir a Calendario de Apple" aria-label="Añadir ' + escapeHTML(r.name) + ' al Calendario de Apple">' + icon('calendar', 'sm') + '</button>' +
+          '<button type="button" class="icon-action" data-action="edit-recurring" data-id="' + escapeHTML(r.id) + '" title="Editar pago programado" aria-label="Editar ' + escapeHTML(r.name) + '">' + icon('edit', 'sm') + '</button>' +
+          (recurringInCalendar(r)
+            ? '<button type="button" class="icon-action calendar-linked" data-action="add-to-calendar" data-id="' + escapeHTML(r.id) + '" title="Actualizar en Calendario de Apple" aria-label="Actualizar ' + escapeHTML(r.name) + ' en el Calendario de Apple">' + icon('calendar-check', 'sm') + '</button>' +
+              '<button type="button" class="icon-action" data-action="remove-from-calendar" data-id="' + escapeHTML(r.id) + '" title="Quitar de Calendario de Apple" aria-label="Quitar ' + escapeHTML(r.name) + ' del Calendario de Apple">' + icon('calendar-x', 'sm') + '</button>'
+            : '<button type="button" class="icon-action" data-action="add-to-calendar" data-id="' + escapeHTML(r.id) + '" title="Añadir a Calendario de Apple" aria-label="Añadir ' + escapeHTML(r.name) + ' al Calendario de Apple">' + icon('calendar', 'sm') + '</button>') +
           '<button class="icon-action danger" data-action="delete-recurring" data-id="' + escapeHTML(r.id) + '" title="Eliminar pago programado" aria-label="Eliminar ' + escapeHTML(r.name) + '">' + icon('trash', 'sm') + '</button>' +
           '</div>';
       }
@@ -343,26 +338,33 @@ function renderRecurring(el) {
   el.innerHTML = html;
 }
 
-function openRecurringDialog() {
+function openRecurringDialog(id = '') {
   if (!state.accounts.length) {
     showToast('Primero agrega una cuenta para programar pagos.', 'error');
     openAccountDialog();
     return;
   }
+  const existing = id ? state.recurrings.find(r => r.id === id) : null;
+  if (id && !existing) return;
   const now = todayDate();
+  const freqSel = existing ? existing.frequency : 'mensual';
+  const daySel = existing ? existing.day : Math.min(now.getDate(), 28);
+  const monthSel = existing ? existing.month : now.getMonth() + 1;
+  const accountSel = existing ? existing.accountId : '';
+  const catSel = existing && expenseCategories().includes(existing.category) ? existing.category : 'Servicios';
   openModal({
-    title: 'Nuevo pago programado',
+    title: existing ? 'Editar pago programado' : 'Nuevo pago programado',
     subtitle: 'Kubo usará el último día del mes cuando la fecha no exista (por ejemplo, el 31 en febrero).',
-    submitLabel: 'Programar pago',
+    submitLabel: existing ? 'Guardar cambios' : 'Programar pago',
     wide: true,
     body: '<div class="form-grid">' +
-      '<div class="field span-2"><label for="recName">Nombre</label><input class="input" id="recName" name="name" maxlength="60" placeholder="Ej. Renta, Internet, Netflix" required></div>' +
-      amountField('recAmount', 'Monto') +
-      '<div class="field"><label for="recFreq">Frecuencia</label><select class="select" id="recFreq" name="frequency"><option value="mensual">Mensual</option><option value="anual">Anual</option></select></div>' +
-      '<div class="field"><label for="recDay">Día del mes</label><input class="input" id="recDay" name="day" type="number" min="1" max="31" step="1" value="' + Math.min(now.getDate(), 28) + '" required><span class="hint">Si el mes es más corto, se usa su último día.</span></div>' +
-      '<div class="field" id="recMonthWrap" hidden><label for="recMonth">Mes (anual)</label><select class="select" id="recMonth" name="month">' + MONTHS.map((m, i) => '<option value="' + (i + 1) + '"' + (i === now.getMonth() ? ' selected' : '') + '>' + escapeHTML(cap(m)) + '</option>').join('') + '</select></div>' +
-      '<div class="field"><label for="recAccount">Cuenta</label><select class="select" id="recAccount" name="account">' + accountOptions('', true) + '</select></div>' +
-      '<div class="field"><label for="recCategory">Categoría</label><select class="select" id="recCategory" name="category">' + categoryOptions('gasto', 'Servicios') + '</select></div>' +
+      '<div class="field span-2"><label for="recName">Nombre</label><input class="input" id="recName" name="name" maxlength="60" placeholder="Ej. Renta, Internet, Netflix" value="' + escapeHTML(existing ? existing.name : '') + '" required></div>' +
+      amountField('recAmount', 'Monto', existing ? existing.amount : '') +
+      '<div class="field"><label for="recFreq">Frecuencia</label><select class="select" id="recFreq" name="frequency"><option value="mensual"' + (freqSel === 'mensual' ? ' selected' : '') + '>Mensual</option><option value="anual"' + (freqSel === 'anual' ? ' selected' : '') + '>Anual</option></select></div>' +
+      '<div class="field"><label for="recDay">Día del mes</label><input class="input" id="recDay" name="day" type="number" min="1" max="31" step="1" value="' + daySel + '" required><span class="hint">Si el mes es más corto, se usa su último día.</span></div>' +
+      '<div class="field" id="recMonthWrap"' + (freqSel === 'anual' ? '' : ' hidden') + '><label for="recMonth">Mes (anual)</label><select class="select" id="recMonth" name="month">' + MONTHS.map((m, i) => '<option value="' + (i + 1) + '"' + (i + 1 === monthSel ? ' selected' : '') + '>' + escapeHTML(cap(m)) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label for="recAccount">Cuenta</label><select class="select" id="recAccount" name="account">' + accountOptions(accountSel, true) + '</select></div>' +
+      '<div class="field"><label for="recCategory">Categoría</label><select class="select" id="recCategory" name="category">' + categoryOptions('gasto', catSel) + '</select></div>' +
       '</div>',
     onSubmit: fd => {
       const name = String(fd.get('name') || '').trim();
@@ -378,14 +380,31 @@ function openRecurringDialog() {
       if (frequency === 'anual' && !(month >= 1 && month <= 12)) return 'Selecciona un mes válido.';
       if (!accountById(accountId)) return 'Selecciona una cuenta válida.';
       if (!expenseCategories().includes(category)) return 'Selecciona una categoría válida.';
-      state.recurrings.push({
-        id: uid('rec'), name, amount: Math.round(amount * 100) / 100,
-        frequency, day, month: frequency === 'anual' ? month : now.getMonth() + 1,
-        accountId, category
-      });
+      let r;
+      if (existing) {
+        r = existing;
+        r.name = name;
+        r.amount = Math.round(amount * 100) / 100;
+        r.frequency = frequency;
+        r.day = day;
+        r.month = frequency === 'anual' ? month : (Number(r.month) || now.getMonth() + 1);
+        r.accountId = accountId;
+        r.category = category;
+      } else {
+        r = {
+          id: uid('rec'), name, amount: Math.round(amount * 100) / 100,
+          frequency, day, month: frequency === 'anual' ? month : now.getMonth() + 1,
+          accountId, category, calendarEventIds: []
+        };
+        state.recurrings.push(r);
+      }
       saveState();
       renderAll();
-      showToast('Pago programado');
+      if (existing && recurringInCalendar(r)) {
+        syncRecurringsToCalendar([r.id]);
+      } else {
+        showToast(existing ? 'Pago programado actualizado' : 'Pago programado');
+      }
       return true;
     }
   });
@@ -420,14 +439,21 @@ async function markRecurringPaid(id, dateStr) {
 async function deleteRecurring(id) {
   const r = state.recurrings.find(x => x.id === id);
   if (!r) return;
+  const linked = recurringInCalendar(r);
   const ok = await confirmDialog({
     title: 'Eliminar pago programado',
-    message: '¿Eliminar «' + r.name + '»? Los gastos ya registrados se conservarán.',
+    message: '¿Eliminar «' + r.name + '»?' + (linked ? ' También se quitará del Calendario de Apple.' : '') + ' Los gastos ya registrados se conservarán.',
     confirmLabel: 'Eliminar'
   });
   if (!ok) return;
+  let calendarWarning = '';
+  if (linked) {
+    try { await requestCalendarSync('remove', [recurringCalendarRemoveItem(r)]); }
+    catch (err) { calendarWarning = err && err.message ? err.message : 'No se pudo quitar del Calendario de Apple.'; }
+  }
   state.recurrings = state.recurrings.filter(x => x.id !== id);
   saveState();
   renderAll();
-  showToast('Pago programado eliminado');
+  if (calendarWarning) showToast('Pago eliminado; no se pudo quitar del Calendario de Apple: ' + calendarWarning, 'error');
+  else showToast('Pago programado eliminado');
 }

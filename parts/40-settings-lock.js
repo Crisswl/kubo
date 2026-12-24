@@ -273,7 +273,7 @@ function settingsMainHTML() {
     '</div>' +
     '<div class="settings-card">' +
       '<div class="srow"><span class="srow-icon" style="--si:#64748b">' + icon('lock', 'sm') + '</span><span class="srow-main"><span class="srow-title">Almacenamiento</span><span class="srow-desc">' + (IS_NATIVE ? 'Cifrado AES-256-GCM · clave local 0600 · carpeta 0700' : 'localStorage del navegador') + '</span></span><span class="badge freq">Solo local</span></div>' +
-      '<div class="srow"><span class="srow-icon" style="--si:#ef4444">' + icon('trash', 'sm') + '</span><span class="srow-main"><span class="srow-title">Eliminar todos los datos</span><span class="srow-desc">Borra cuentas, movimientos, presupuestos, pagos y contactos. No se puede deshacer.</span></span><button type="button" class="btn small danger" data-action="wipe-data">' + icon('trash', 'sm') + ' Borrar</button></div>' +
+      '<div class="srow"><span class="srow-icon" style="--si:#ef4444">' + icon('trash', 'sm') + '</span><span class="srow-main"><span class="srow-title">Eliminar todos los datos</span><span class="srow-desc">Borra cuentas, movimientos, presupuestos, pagos y contactos, y quita del Calendario de Apple los pagos vinculados. No se puede deshacer.</span></span><button type="button" class="btn small danger" data-action="wipe-data">' + icon('trash', 'sm') + ' Borrar</button></div>' +
     '</div>' +
     '<div class="settings-section settings-tail-first"><h3>' + icon('image', 'sm') + ' Perfil</h3><p>Elige una foto para reemplazar la «K» en la barra lateral y en la pantalla de bloqueo.</p>' +
     '<div class="profile-row"><div class="avatar-preview" id="avatarPreview">' + profilePhotoHTML() + '</div>' +
@@ -291,7 +291,7 @@ function settingsMainHTML() {
       '<div class="setting-row"><div><div class="st">Bloqueo con PIN</div><div class="sd">Activo · ' + (Number(sec.autoLockMinutes) > 0 ? 'bloqueo automático tras ' + escapeHTML(String(sec.autoLockMinutes)) + ' min' : 'sin bloqueo automático') + '</div></div><span class="badge paid">' + icon('check', 'sm') + ' Activo</span></div>' +
       '<div class="form-grid" style="margin-top:12px"><div class="field"><label for="autoLockSelect">Bloqueo automático</label><select class="select" id="autoLockSelect">' + autoOptions + '</select></div><div class="field" style="justify-content:flex-end"><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn small" data-action="change-pin">Cambiar PIN</button><button type="button" class="btn small" data-action="disable-pin">Desactivar</button><button type="button" class="btn small primary" data-action="lock-now">' + icon('lock', 'sm') + ' Bloquear ahora</button></div></div></div>'
       : '<button type="button" class="btn primary" data-action="enable-pin">' + icon('lock', 'sm') + ' Activar bloqueo con PIN</button>') +
-    '<div class="security-note">' + icon('shield') + '<div>' + (IS_NATIVE ? 'Los datos se cifran con AES-256-GCM y una clave local con permisos 0600 (solo tu usuario). El PIN se guarda como hash con sal, nunca en texto plano. Kubo no usa el Llavero ni pide permisos del sistema.' : 'En el navegador, el PIN es una barrera de acceso. Para cifrado en reposo, usa la app de macOS.') + '</div></div></div>' +
+    '<div class="security-note">' + icon('shield') + '<div>' + (IS_NATIVE ? 'Los datos se cifran con AES-256-GCM y una clave local con permisos 0600 (solo tu usuario). El PIN se guarda como hash con sal, nunca en texto plano. Kubo no usa el Llavero; solo pide permiso de Calendario si decides vincular un pago programado.' : 'En el navegador, el PIN es una barrera de acceso. Para cifrado en reposo, usa la app de macOS.') + '</div></div></div>' +
     '<div class="settings-section"><h3>' + icon('shield', 'sm') + ' Legal</h3>' +
     '<p>Documentos vigentes (versión ' + escapeHTML(LEGAL_VERSION) + ' · ' + escapeHTML(LEGAL_DATE) + ').' + (legalAccepted() ? ' Aceptados' + (legalAcceptedAtText() ? ' el ' + escapeHTML(legalAcceptedAtText()) : '') + '.' : '') + '</p>' +
     '<div class="legal-links">' +
@@ -531,6 +531,7 @@ async function wipeAllData() {
     danger: true
   });
   if (!ok) return;
+  await detachAllCalendarEvents();
   clearAllData();
   ui.locked = false;
   document.body.classList.remove('is-locked');

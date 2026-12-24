@@ -13,7 +13,7 @@ cat parts/00-head.html app.js parts/99-tail.html > kubo.html
 cp kubo.html "$APP/Contents/Resources/kubo.html"
 cp Info.plist "$APP/Contents/Info.plist"
 
-swiftc -O -swift-version 5 -framework Cocoa -framework WebKit -framework CryptoKit -framework Security \
+swiftc -O -swift-version 5 -framework Cocoa -framework WebKit -framework CryptoKit -framework Security -framework EventKit \
   main.swift -o "$APP/Contents/MacOS/Kubo"
 
 if [ -f makeicon.swift ]; then

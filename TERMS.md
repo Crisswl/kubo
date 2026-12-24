@@ -1,7 +1,7 @@
 # Términos de Uso y EULA de Kubo
 
 **Aplicación:** Kubo 1.0.0 para macOS 13 o posterior
-**Documento:** versión 1.3 · **Última actualización:** 23 de diciembre de 2026
+**Documento:** versión 1.4 · **Última actualización:** 24 de diciembre de 2026
 **Titular:** Crisswl · **Contacto:** onassiscrvz@gmail.com
 
 Estos Términos de uso y Contrato de licencia de usuario final (EULA) regulan el uso de la aplicación Kubo y se complementan con la [Política de Privacidad](PRIVACY.md) y la licencia [MIT](LICENSE) del código fuente. Al instalar, abrir o usar Kubo aceptas estos documentos. Si no estás de acuerdo con alguno de ellos, no uses la aplicación.
@@ -10,11 +10,11 @@ Estos Términos de uso y Contrato de licencia de usuario final (EULA) regulan el
 
 Kubo es un software **gratuito y de código abierto**. El código fuente, la documentación y los archivos asociados se distribuyen bajo la **licencia MIT** incluida en el archivo `LICENSE`, que te concede una licencia personal, gratuita, no exclusiva y mundial para usar, copiar, modificar, fusionar, publicar, distribuir, sublicenciar y vender copias del software, siempre que conserves el aviso de copyright y la nota de permiso.
 
-La licencia MIT cubre el código y la documentación, pero **no concede derecho a usar el nombre «Kubo», su icono o su logotipo** para promocionar productos derivados ni a insinuar que el proyecto original respalda tu versión. Los componentes de Apple (WebKit, CryptoKit, Cocoa y otros incluidos en macOS) se rigen además por los términos de Apple aplicables a tu sistema operativo. Este contrato se celebra únicamente entre tú y el desarrollador, no con Apple.
+La licencia MIT cubre el código y la documentación, pero **no concede derecho a usar el nombre «Kubo», su icono o su logotipo** para promocionar productos derivados ni a insinuar que el proyecto original respalda tu versión. Los componentes de Apple (WebKit, CryptoKit, Cocoa, EventKit y otros incluidos en macOS) se rigen además por los términos de Apple aplicables a tu sistema operativo. Este contrato se celebra únicamente entre tú y el desarrollador, no con Apple.
 
 ## 2. Objeto y naturaleza de la app
 
-Kubo es una herramienta de finanzas personales para macOS que funciona de forma **local** y guarda tus datos únicamente en tu equipo. La única conexión a internet es opcional: la descarga del icono del sitio web de un banco cuando tú lo solicitas al indicar su URL; esa petición se hace directamente al sitio indicado y se rige también por sus propios términos. Tampoco accede a tu calendario: si decides añadir un pago programado al Calendario de Apple, genera un archivo `.ics` temporal y lo abre en Calendario para que tú confirmes la importación. Los cálculos, saldos, presupuestos, proyecciones y reportes son **informativos** y no constituyen asesoría financiera, contable, fiscal ni legal. Eres responsable de verificar la información y de tomar tus decisiones.
+Kubo es una herramienta de finanzas personales para macOS que funciona de forma **local** y guarda tus datos únicamente en tu equipo. La única conexión a internet es opcional: la descarga del icono del sitio web de un banco cuando tú lo solicitas al indicar su URL; esa petición se hace directamente al sitio indicado y se rige también por sus propios términos. Si decides vincular un pago programado con el Calendario de Apple, Kubo te pedirá permiso de acceso a Calendario y creará, actualizará o quitará únicamente los eventos creados por Kubo para ese pago; si no lo vinculas, no accede a tus calendarios. Los cálculos, saldos, presupuestos, proyecciones y reportes son **informativos** y no constituyen asesoría financiera, contable, fiscal ni legal. Eres responsable de verificar la información y de tomar tus decisiones.
 
 ## 3. Uso permitido
 

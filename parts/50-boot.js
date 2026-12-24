@@ -11,6 +11,7 @@ async function forgotPin() {
     danger: true
   });
   if (!ok) return;
+  await detachAllCalendarEvents();
   clearAllData();
   failedUnlocks = 0;
   lockCooldownUntil = 0;
@@ -84,7 +85,9 @@ function onActionClick(ev) {
   if (action === 'clear-day') { ui.selectedDay = null; renderView(); return; }
   if (action === 'mark-paid') { markRecurringPaid(target.getAttribute('data-id'), target.getAttribute('data-date')); return; }
   if (action === 'add-to-calendar') { addRecurringToCalendar(target.getAttribute('data-id')); return; }
+  if (action === 'remove-from-calendar') { removeRecurringFromCalendar(target.getAttribute('data-id')); return; }
   if (action === 'add-all-to-calendar') { addAllRecurringsToCalendar(); return; }
+  if (action === 'edit-recurring') { openRecurringDialog(target.getAttribute('data-id') || ''); return; }
   if (action === 'delete-recurring') { deleteRecurring(target.getAttribute('data-id')); return; }
   if (action === 'report-type') { ui.reportType = target.getAttribute('data-type') === 'income' ? 'income' : 'expense'; renderView(); return; }
   if (action === 'set-currency') { setCurrency(target.getAttribute('data-currency')); return; }

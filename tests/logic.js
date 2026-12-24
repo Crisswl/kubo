@@ -819,39 +819,139 @@ try {
     ok('pago programado eliminado', !state.recurrings.some(r => r.id === spotify.id));
   }
 
-  // ---------- añadir pagos programados al Calendario de Apple ----------
-  const icsBase = { id: 'rec-prueba', name: 'Renta; pruebas, enero', amount: 1234.5, frequency: 'mensual', day: 15, month: 1, accountId: 'acc-bank', category: 'Vivienda' };
-  const icsMonthly = buildRecurringICS(icsBase, { from: new Date(2027, 0, 14), stamp: new Date(Date.UTC(2027, 0, 14, 12, 0, 0)) });
-  ok('pago programado mensual genera un .ics válido con aviso y repetición', icsMonthly.startsWith('BEGIN:VCALENDAR\r\n') && icsMonthly.endsWith('END:VCALENDAR\r\n') && !/[^\r]\n/.test(icsMonthly) && (icsMonthly.match(/BEGIN:VEVENT\r\n/g) || []).length === 1 && icsMonthly.includes('DTSTART:20270115T090000') && icsMonthly.includes('DTEND:20270115T093000') && icsMonthly.includes('RRULE:FREQ=MONTHLY;BYMONTHDAY=15') && icsMonthly.includes('SUMMARY:Pago programado: Renta\\; pruebas\\, enero') && icsMonthly.includes('TRIGGER:-PT30M') && icsMonthly.includes('BEGIN:VALARM'), icsMonthly.slice(0, 400));
-  const icsAnnual = buildRecurringICS({ id: 'rec-anual', name: 'Seguro', amount: 6500, frequency: 'anual', day: 28, month: 11, accountId: 'acc-bank', category: 'Servicios' }, { from: new Date(2027, 11, 1) });
-  ok('pago anual usa repetición anual y la próxima fecha correspondiente', icsAnnual.includes('DTSTART:20281128T090000') && icsAnnual.includes('RRULE:FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=28'), icsAnnual);
-  const icsDay31 = buildRecurringICS(Object.assign({}, icsBase, { day: 31 }), { from: new Date(2027, 0, 15) });
-  ok('día 29-31 mensual genera ocurrencias ajustadas al último día del mes', (icsDay31.match(/BEGIN:VEVENT\r\n/g) || []).length === 24 && icsDay31.includes('DTSTART:20270131T090000') && icsDay31.includes('DTSTART:20270228T090000') && icsDay31.includes('DTSTART:20270331T090000') && !/^RRULE:/m.test(icsDay31), (icsDay31.match(/BEGIN:VEVENT\r\n/g) || []).length + ' eventos');
-  const icsFebAnnual = buildRecurringICS({ id: 'rec-feb', name: 'Anual febrero', amount: 100, frequency: 'anual', day: 30, month: 2, accountId: 'acc-bank', category: 'Servicios' }, { from: new Date(2027, 0, 1) });
-  ok('pago anual de febrero con día 30 se ajusta a 28 o 29 según el año', (icsFebAnnual.match(/BEGIN:VEVENT\r\n/g) || []).length === 8 && icsFebAnnual.includes('DTSTART:20270228T090000') && icsFebAnnual.includes('DTSTART:20280229T090000') && !/^RRULE:/m.test(icsFebAnnual), (icsFebAnnual.match(/BEGIN:VEVENT\r\n/g) || []).length + ' eventos');
-  const todayForIcs = todayDate();
-  const icsToday = buildRecurringICS(Object.assign({}, icsBase, { day: todayForIcs.getDate() }), { from: todayForIcs });
-  ok('un pago que vence hoy se incluye en el .ics', icsToday.includes('DTSTART:' + ymd(todayForIcs).replace(/-/g, '') + 'T090000'), icsToday.slice(0, 260));
+  // ---------- vincular pagos programados con el Calendario de Apple ----------
+  const calendarOriginalRecurrings = state.recurrings.map(r => Object.assign({}, r, { calendarEventIds: [] }));
+  const calBase = { id: 'rec-prueba', name: 'Renta; pruebas, enero', amount: 1234.5, frequency: 'mensual', day: 15, month: 1, accountId: 'acc-bank', category: 'Vivienda' };
+  const calMonthly = recurringCalendarItem(calBase, { from: new Date(2027, 0, 14) });
+  ok('pago programado mensual genera un evento con repetición mensual y notas de Kubo', calMonthly.title === 'Pago programado: Renta; pruebas, enero' && calMonthly.notes.includes('Creado desde Kubo') && calMonthly.notes.includes('Frecuencia: mensual (día 15)') && calMonthly.events.length === 1 && calMonthly.events[0].date === '2027-01-15' && calMonthly.events[0].hour === 9 && calMonthly.events[0].minute === 0 && calMonthly.events[0].durationMinutes === 30 && calMonthly.events[0].recurrence && calMonthly.events[0].recurrence.frequency === 'monthly' && calMonthly.events[0].recurrence.dayOfMonth === 15, JSON.stringify(calMonthly));
+  const calAnnual = recurringCalendarItem({ id: 'rec-anual', name: 'Seguro', amount: 6500, frequency: 'anual', day: 28, month: 11, accountId: 'acc-bank', category: 'Servicios' }, { from: new Date(2027, 11, 1) });
+  ok('pago anual usa repetición anual y la próxima fecha correspondiente', calAnnual.events.length === 1 && calAnnual.events[0].date === '2028-11-28' && calAnnual.events[0].recurrence && calAnnual.events[0].recurrence.frequency === 'yearly' && calAnnual.events[0].recurrence.month === 11 && calAnnual.events[0].recurrence.dayOfMonth === 28, JSON.stringify(calAnnual));
+  const calDay31 = recurringCalendarItem(Object.assign({}, calBase, { day: 31 }), { from: new Date(2027, 0, 15) });
+  ok('día 29-31 mensual genera ocurrencias individuales ajustadas al último día del mes', calDay31.events.length === 24 && calDay31.events[0].date === '2027-01-31' && calDay31.events[1].date === '2027-02-28' && calDay31.events[2].date === '2027-03-31' && calDay31.events.every(e => e.recurrence === null), calDay31.events.slice(0, 3).map(e => e.date).join(','));
+  const calFebAnnual = recurringCalendarItem({ id: 'rec-feb', name: 'Anual febrero', amount: 100, frequency: 'anual', day: 30, month: 2, accountId: 'acc-bank', category: 'Servicios' }, { from: new Date(2027, 0, 1) });
+  ok('pago anual de febrero con día 30 se ajusta a 28 o 29 según el año', calFebAnnual.events.length === 8 && calFebAnnual.events[0].date === '2027-02-28' && calFebAnnual.events[1].date === '2028-02-29' && calFebAnnual.events.every(e => e.recurrence === null), calFebAnnual.events.slice(0, 2).map(e => e.date).join(','));
+  const todayForCal = todayDate();
+  const calToday = recurringCalendarItem(Object.assign({}, calBase, { day: todayForCal.getDate() }), { from: todayForCal });
+  ok('un pago que vence hoy se incluye en la planificación de Calendario', calToday.events[0].date === ymd(todayForCal), calToday.events[0].date);
+  const sanitizedCal = sanitizeState({ recurrings: [{ id: 'r1', name: 'X', amount: 10, day: 1, month: 1, accountId: 'acc-bank', category: 'Otros', calendarEventIds: ['a', 'a', '', 'x'.repeat(301), 42, 'b'] }] }).recurrings[0];
+  ok('identificadores de Calendario se sanean sin duplicados ni valores inválidos', JSON.stringify(sanitizedCal.calendarEventIds) === '["a","b"]', JSON.stringify(sanitizedCal.calendarEventIds));
+
+  state.recurrings.forEach(r => { r.calendarEventIds = []; });
   ui.selectedDay = null;
   renderAll();
   const calButtons = document.querySelectorAll('#viewContent [data-action="add-to-calendar"]');
-  ok('cada pago programado y el calendario ofrecen añadir a Calendario de Apple', calButtons.length === state.recurrings.length && !!document.querySelector('#viewContent [data-action="add-all-to-calendar"]') && calButtons[0]?.getAttribute('title') === 'Añadir a Calendario de Apple', calButtons.length + ' / ' + state.recurrings.length);
-  const prevCalendarStub = window.__KUBO_ADD_TO_CALENDAR__;
-  let calendarPayloads = [];
-  window.__KUBO_ADD_TO_CALENDAR__ = ics => { calendarPayloads.push(ics); return true; };
+  ok('cada pago programado ofrece añadir a Calendario de Apple y editarlo', calButtons.length === state.recurrings.length && document.querySelectorAll('#viewContent [data-action="edit-recurring"]').length === state.recurrings.length && !!document.querySelector('#viewContent [data-action="add-all-to-calendar"]') && calButtons[0]?.getAttribute('title') === 'Añadir a Calendario de Apple' && document.querySelector('#viewContent [data-action="add-all-to-calendar"]')?.textContent.includes('Añadir todos a Calendario'), calButtons.length + ' / ' + state.recurrings.length);
+
+  const prevCalendarStub = window.__KUBO_CALENDAR_SYNC__;
+  let calendarCalls = [];
+  let calendarMode = 'ok';
+  let calendarEventSeq = 0;
+  window.__KUBO_CALENDAR_SYNC__ = (action, items) => {
+    calendarCalls.push({ action, items });
+    if (calendarMode === 'deny') return { ok: false, error: 'Kubo no tiene permiso para acceder a Calendario. Actívalo en Ajustes del Sistema → Privacidad y seguridad → Calendarios.' };
+    if (calendarMode === 'fail-item') return { ok: true, results: items.map(it => ({ recurringId: it.recurringId, eventIds: [], error: 'No se pudo crear el evento' })) };
+    if (action === 'remove') return { ok: true, results: items.map(it => ({ recurringId: it.recurringId, eventIds: [] })) };
+    return { ok: true, results: items.map(it => ({ recurringId: it.recurringId, eventIds: it.events.map((ev, idx) => 'ev-' + it.recurringId + '-' + (++calendarEventSeq) + '-' + idx) })) };
+  };
+
   document.querySelector('#viewContent [data-action="add-to-calendar"][data-id="rec-rent"]')?.click();
-  await sleep(40);
-  const calSent = calendarPayloads[0] || '';
-  ok('el botón de calendario envía un .ics válido y confirma la apertura', calSent.startsWith('BEGIN:VCALENDAR\r\n') && calSent.includes('UID:kubo-rec-rent-') && calSent.includes('RRULE:FREQ=MONTHLY;BYMONTHDAY=1') && calSent.includes('END:VCALENDAR') && (document.querySelector('#toast')?.textContent || '').includes('Calendario'), calSent.slice(0, 200) + ' :: ' + (document.querySelector('#toast')?.textContent || ''));
-  calendarPayloads = [];
+  await sleep(60);
+  const rentCall = calendarCalls[0] || { items: [] };
+  const rentItem = rentCall.items[0] || {};
+  const rentStart = ymd(nextRecurringDate(state.recurrings.find(r => r.id === 'rec-rent')));
+  ok('el botón de calendario envía el pago al puente EventKit con sus datos', rentCall.action === 'save' && rentCall.items.length === 1 && rentItem.recurringId === 'rec-rent' && rentItem.title === 'Pago programado: Renta' && rentItem.notes.includes('Creado desde Kubo') && rentItem.events.length === 1 && rentItem.events[0].date === rentStart && rentItem.events[0].recurrence && rentItem.events[0].recurrence.frequency === 'monthly' && rentItem.events[0].recurrence.dayOfMonth === 1, JSON.stringify(rentItem).slice(0, 300));
+  const rentAfterAdd = state.recurrings.find(r => r.id === 'rec-rent');
+  ok('vincular un pago guarda los identificadores devueltos por Calendario', rentAfterAdd.calendarEventIds.length === 1 && /^ev-rec-rent-/.test(rentAfterAdd.calendarEventIds[0]) && (document.querySelector('#toast')?.textContent || '').includes('Calendario'), JSON.stringify(rentAfterAdd.calendarEventIds) + ' :: ' + (document.querySelector('#toast')?.textContent || ''));
+  ok('un pago vinculado muestra estado activo, actualizar y quitar', !!document.querySelector('#viewContent [data-action="add-to-calendar"][data-id="rec-rent"].calendar-linked') && document.querySelector('#viewContent [data-action="add-to-calendar"][data-id="rec-rent"]')?.getAttribute('title') === 'Actualizar en Calendario de Apple' && !!document.querySelector('#viewContent [data-action="remove-from-calendar"][data-id="rec-rent"]') && document.querySelector('#viewContent [data-action="add-all-to-calendar"]')?.textContent.includes('Sincronizar con Calendario'));
+
+  const rentFirstId = rentAfterAdd.calendarEventIds[0];
+  calendarCalls = [];
   document.querySelector('#viewContent [data-action="add-all-to-calendar"]')?.click();
+  await sleep(80);
+  const allCall = calendarCalls[0] || { items: [] };
+  const allRentItem = allCall.items.find(it => it.recurringId === 'rec-rent') || {};
+  ok('sincronizar todos envía cada pago y conserva los identificadores para actualizar', allCall.action === 'save' && allCall.items.length === state.recurrings.length && allCall.items.every(it => it.title.startsWith('Pago programado: ') && it.notes.includes('Creado desde Kubo') && it.events.length >= 1) && Array.isArray(allRentItem.eventIds) && allRentItem.eventIds[0] === rentFirstId && state.recurrings.every(r => r.calendarEventIds.length >= 1) && (document.querySelector('#toast')?.textContent || '').includes('sincronizados'), calendarCalls.length + ' :: ' + (document.querySelector('#toast')?.textContent || ''));
+
+  const rentIdsBeforeRemove = state.recurrings.find(r => r.id === 'rec-rent').calendarEventIds.slice();
+  calendarCalls = [];
+  document.querySelector('#viewContent [data-action="remove-from-calendar"][data-id="rec-rent"]')?.click();
+  await sleep(60);
+  const removeCall = calendarCalls[0] || { items: [] };
+  const rentAfterRemove = state.recurrings.find(r => r.id === 'rec-rent');
+  ok('quitar de Calendario elimina solo los eventos del pago y limpia su vínculo', removeCall.action === 'remove' && removeCall.items.length === 1 && removeCall.items[0].recurringId === 'rec-rent' && JSON.stringify(removeCall.items[0].eventIds) === JSON.stringify(rentIdsBeforeRemove) && rentAfterRemove.calendarEventIds.length === 0 && !!document.querySelector('#viewContent [data-action="add-to-calendar"][data-id="rec-rent"]:not(.calendar-linked)') && !document.querySelector('#viewContent [data-action="remove-from-calendar"][data-id="rec-rent"]') && (document.querySelector('#toast')?.textContent || '').includes('quitado'), JSON.stringify(removeCall).slice(0, 240) + ' :: ' + (document.querySelector('#toast')?.textContent || ''));
+
+  await addRecurringToCalendar('rec-rent');
+  await sleep(30);
+  calendarMode = 'deny';
+  calendarCalls = [];
+  const removeDenied = await removeRecurringFromCalendar('rec-rent');
+  ok('si se deniega el permiso al quitar, el pago sigue vinculado y se avisa', removeDenied === false && state.recurrings.find(r => r.id === 'rec-rent').calendarEventIds.length === 1 && calendarCalls.length === 1 && calendarCalls[0].action === 'remove' && (document.querySelector('#toast')?.textContent || '').includes('permiso') && (document.querySelector('#toast')?.textContent || '').includes('Calendario'), (document.querySelector('#toast')?.textContent || ''));
+
+  calendarMode = 'ok';
+  await removeRecurringFromCalendar('rec-netflix');
+  await sleep(20);
+  calendarMode = 'deny';
+  calendarCalls = [];
+  const addDenied = await addRecurringToCalendar('rec-netflix');
+  const addDeniedToast = document.querySelector('#toast')?.textContent || '';
+  ok('si se deniega el permiso al añadir, no se guarda vínculo y se explica cómo activarlo', addDenied === false && state.recurrings.find(r => r.id === 'rec-netflix').calendarEventIds.length === 0 && calendarCalls.length === 1 && calendarCalls[0].action === 'save' && addDeniedToast.includes('permiso') && addDeniedToast.includes('Ajustes del Sistema'), JSON.stringify({ addDenied, calls: calendarCalls.length, ids: state.recurrings.find(r => r.id === 'rec-netflix').calendarEventIds, addDeniedToast }));
+  calendarMode = 'fail-item';
+  const addFailed = await addRecurringToCalendar('rec-netflix');
+  ok('si Calendario rechaza un pago, se muestra el error concreto', addFailed === false && state.recurrings.find(r => r.id === 'rec-netflix').calendarEventIds.length === 0 && (document.querySelector('#toast')?.textContent || '').includes('No se pudo crear el evento'), (document.querySelector('#toast')?.textContent || ''));
+  calendarMode = 'ok';
+
+  await addRecurringToCalendar('rec-netflix');
+  await sleep(30);
+  const netflixOldIds = state.recurrings.find(r => r.id === 'rec-netflix').calendarEventIds.slice();
+  calendarCalls = [];
+  openRecurringDialog('rec-netflix');
+  ok('editar un pago programado precarga sus datos', document.querySelector('#modalTitle')?.textContent === 'Editar pago programado' && document.querySelector('#recName')?.value === 'Netflix' && document.querySelector('#recAmount')?.value === '249' && document.querySelector('#recDay')?.value === '15' && document.querySelector('#recAccount')?.value === 'acc-credit' && document.querySelector('#recCategory')?.value === 'Ocio', document.querySelector('#recName')?.value + ' / ' + document.querySelector('#recAmount')?.value + ' / ' + document.querySelector('#recDay')?.value);
+  setVal('#recName', 'Netflix Premium');
+  setVal('#recAmount', '299');
+  setVal('#recDay', '20');
+  await submitForm();
+  await sleep(60);
+  const netflixEdited = state.recurrings.find(r => r.id === 'rec-netflix');
+  const editCall = calendarCalls[0] || { items: [] };
+  const editItem = editCall.items[0] || {};
+  ok('guardar la edición actualiza nombre, monto y día en Kubo', netflixEdited.name === 'Netflix Premium' && closeEnough(netflixEdited.amount, 299) && netflixEdited.day === 20 && document.querySelector('#modalRoot').hidden, JSON.stringify({ name: netflixEdited.name, amount: netflixEdited.amount, day: netflixEdited.day }));
+  ok('editar un pago vinculado reemplaza su evento en Calendario', editCall.action === 'save' && editCall.items.length === 1 && editItem.recurringId === 'rec-netflix' && editItem.title === 'Pago programado: Netflix Premium' && JSON.stringify(editItem.eventIds) === JSON.stringify(netflixOldIds) && editItem.events.length === 1 && editItem.events[0].recurrence && editItem.events[0].recurrence.dayOfMonth === 20 && netflixEdited.calendarEventIds.length === 1 && netflixEdited.calendarEventIds[0] !== netflixOldIds[0] && (document.querySelector('#toast')?.textContent || '').includes('actualizado'), JSON.stringify(editItem).slice(0, 260) + ' :: ' + (document.querySelector('#toast')?.textContent || ''));
+
+  const netflixIdsBeforeDelete = netflixEdited.calendarEventIds.slice();
+  calendarCalls = [];
+  const deleteLinked = deleteRecurring('rec-netflix');
   await sleep(40);
-  ok('el botón de añadir todos envía todos los pagos programados en un solo .ics', calendarPayloads.length === 1 && (calendarPayloads[0].match(/BEGIN:VEVENT\r\n/g) || []).length >= state.recurrings.length, calendarPayloads.length + ' :: ' + ((calendarPayloads[0] || '').match(/BEGIN:VEVENT/g) || []).length);
-  window.__KUBO_ADD_TO_CALENDAR__ = () => false;
-  let calendarError = '';
-  try { await requestAddToCalendar('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'); } catch (err) { calendarError = err && err.message ? err.message : ''; }
-  ok('si Calendario no abre se devuelve un error claro', calendarError.includes('Calendario'), calendarError);
-  if (prevCalendarStub === undefined) delete window.__KUBO_ADD_TO_CALENDAR__; else window.__KUBO_ADD_TO_CALENDAR__ = prevCalendarStub;
+  await submitForm();
+  await deleteLinked;
+  await sleep(20);
+  const deleteCall = calendarCalls[0] || { items: [] };
+  ok('eliminar un pago vinculado quita su evento de Calendario', !state.recurrings.some(r => r.id === 'rec-netflix') && deleteCall.action === 'remove' && deleteCall.items.length === 1 && deleteCall.items[0].recurringId === 'rec-netflix' && JSON.stringify(deleteCall.items[0].eventIds) === JSON.stringify(netflixIdsBeforeDelete) && (document.querySelector('#toast')?.textContent || '') === 'Pago programado eliminado', JSON.stringify(deleteCall).slice(0, 200) + ' :: ' + (document.querySelector('#toast')?.textContent || ''));
+
+  await addRecurringToCalendar('rec-insurance');
+  await sleep(30);
+  calendarMode = 'deny';
+  calendarCalls = [];
+  const pDeleteDenied = deleteRecurring('rec-insurance');
+  await sleep(40);
+  await submitForm();
+  await pDeleteDenied;
+  await sleep(20);
+  ok('si no se puede quitar de Calendario al eliminar, el pago se elimina igualmente con aviso', !state.recurrings.some(r => r.id === 'rec-insurance') && calendarCalls.length === 1 && calendarCalls[0].action === 'remove' && (document.querySelector('#toast')?.textContent || '').includes('no se pudo quitar') && (document.querySelector('#toast')?.textContent || '').includes('Calendario'), (document.querySelector('#toast')?.textContent || ''));
+  calendarMode = 'ok';
+
+  state.recurrings = [
+    Object.assign({}, calendarOriginalRecurrings[0], { calendarEventIds: ['ev-a', 'ev-b'] }),
+    Object.assign({}, calendarOriginalRecurrings[1], { calendarEventIds: ['ev-c'] })
+  ];
+  calendarCalls = [];
+  await detachAllCalendarEvents();
+  const detachCall = calendarCalls[0] || { items: [] };
+  ok('borrar todos los datos pide quitar antes los eventos vinculados', detachCall.action === 'remove' && detachCall.items.length === 2 && JSON.stringify(detachCall.items[0].eventIds) === '["ev-a","ev-b"]' && JSON.stringify(detachCall.items[1].eventIds) === '["ev-c"]', JSON.stringify(detachCall).slice(0, 200));
+
+  state.recurrings = calendarOriginalRecurrings.map(r => Object.assign({}, r, { calendarEventIds: [] }));
+  ui.selectedDay = null;
+  renderAll();
+  if (prevCalendarStub === undefined) delete window.__KUBO_CALENDAR_SYNC__; else window.__KUBO_CALENDAR_SYNC__ = prevCalendarStub;
 
   const savedRecurrings = state.recurrings.slice();
   const savedAccountsForCalendar = state.accounts.slice();
